@@ -207,7 +207,7 @@ function updatePlayer(dt) {
     p.y += p.vy * dt;
 
     // Единый лимит скорости поворота башни для мыши и клавиатуры
-    const turretTurnRate = 2.5;
+    const turretTurnRate = 3.5;
     if (G.mouseAim) {
         const worldMouse = screenToWorld(mouse.x, mouse.y);
         let desired = Math.atan2(worldMouse.y - p.y, worldMouse.x - p.x);
