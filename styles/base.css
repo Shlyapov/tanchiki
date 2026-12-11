@@ -1,0 +1,59 @@
+:root {
+    --bg-0: #070b09;
+    --bg-1: #0e1612;
+    --bg-2: #15211b;
+    --bg-3: #1c2c24;
+    --fg: #e2ebe3;
+    --fg-dim: rgba(226, 235, 227, .62);
+    --fg-faint: rgba(226, 235, 227, .38);
+    --accent: #8fd694;
+    --accent-soft: #6ddc7a;
+    --accent-dark: #367e41;
+    --danger: #e05656;
+    --warn: #ffd15c;
+    --border: #283c30;
+    --border-hover: #528263;
+    --radius-sm: 8px;
+    --radius-md: 11px;
+    --radius-lg: 14px;
+    --shadow-glow: 0 0 24px rgba(109, 220, 122, .18);
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-0);
+    color: var(--fg);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    user-select: none;
+}
+
+#game {
+    display: block;
+    position: absolute;
+    inset: 0;
+    cursor: crosshair;
+}
+
+input[type="file"]::file-selector-button {
+    padding: 6px 13px;
+    border-radius: 7px;
+    border: 1px solid var(--border-hover);
+    background: linear-gradient(180deg, var(--bg-3), var(--bg-2));
+    color: var(--fg);
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 12px;
+    margin-right: 10px;
+    transition: border-color .15s ease, transform .1s ease;
+}
+
+input[type="file"]::file-selector-button:hover {
+    border-color: var(--accent);
+}

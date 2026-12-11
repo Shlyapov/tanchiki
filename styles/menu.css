@@ -1,0 +1,120 @@
+#menu {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    overflow: auto;
+    padding: 24px;
+    background:
+        radial-gradient(circle at 50% 18%, rgba(82, 130, 99, .22), transparent 52%),
+        radial-gradient(circle at 50% 35%, #16251c, var(--bg-0) 76%);
+}
+
+#menu h1 {
+    margin: 0 0 2px;
+    font-size: 34px;
+    letter-spacing: 8px;
+    color: #a4e6ad;
+    text-shadow: 0 0 26px rgba(109, 220, 122, .3);
+}
+
+.section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    max-width: 1920px;
+}
+
+.section h2 {
+    margin: 0;
+    font-size: 11.5px;
+    letter-spacing: 3px;
+    font-weight: 700;
+    color: var(--fg-dim);
+}
+
+.cards {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.card {
+    width: 160px;
+    padding: 7px;
+    text-align: center;
+    background: linear-gradient(180deg, var(--bg-2), var(--bg-1));
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-lg);
+    cursor: pointer;
+    transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+
+.card:hover {
+    border-color: var(--border-hover);
+    transform: translateY(-2px);
+}
+
+.card.sel {
+    border-color: var(--accent);
+    background: linear-gradient(180deg, var(--bg-3), var(--bg-2));
+    box-shadow: 0 0 0 2px rgba(143, 214, 148, .22), var(--shadow-glow);
+}
+
+.card canvas {
+    display: block;
+    margin: 0 auto;
+    background: radial-gradient(circle at 50% 50%, #16221b, #0b120e);
+    border: 1px solid rgba(255, 255, 255, .05);
+    border-radius: 8px;
+}
+
+.card .nm {
+    margin-top: 7px;
+    font-weight: 700;
+    font-size: 13px;
+    color: #d9f0dc;
+}
+
+.card .ds {
+    margin-top: 3px;
+    font-size: 10.5px;
+    line-height: 1.28;
+    color: var(--fg-dim);
+    min-height: 27px;
+}
+
+#mapSelect,
+#modeSelect {
+    padding: 8px 14px;
+    font-size: 13.5px;
+    font-family: inherit;
+    color: var(--fg);
+    background: var(--bg-2);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    outline: none;
+    cursor: pointer;
+    transition: border-color .15s ease;
+}
+
+#mapSelect:hover,
+#modeSelect:hover,
+#mapSelect:focus,
+#modeSelect:focus {
+    border-color: var(--border-hover);
+}
+
+#menu .hint {
+    margin-top: 4px;
+    font-size: 11px;
+    letter-spacing: .4px;
+    color: var(--fg-faint);
+}

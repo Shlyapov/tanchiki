@@ -1,0 +1,54 @@
+button {
+    font-family: inherit;
+    border: none;
+    cursor: pointer;
+    letter-spacing: 2px;
+    font-weight: 700;
+    transition: transform .12s ease, box-shadow .15s ease, filter .15s ease, background .15s ease;
+}
+
+button:hover {
+    filter: brightness(1.05);
+}
+
+#startBtn {
+    margin-top: 10px;
+    padding: 14px 56px;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 3.5px;
+    border-radius: var(--radius-md);
+    color: #08170c;
+    background: linear-gradient(180deg, #a8f0b2, var(--accent-soft));
+    box-shadow: 0 6px 0 var(--accent-dark), 0 12px 28px rgba(109, 220, 122, .25);
+}
+
+#startBtn:active {
+    transform: translateY(3px);
+    box-shadow: 0 3px 0 var(--accent-dark);
+}
+
+#overlay button {
+    padding: 12px 38px;
+    font-size: 14px;
+    border-radius: var(--radius-sm);
+    background: linear-gradient(180deg, #a2ebb0, var(--accent));
+    color: #08170c;
+    box-shadow: 0 4px 0 var(--accent-dark);
+}
+
+#overlay button:active {
+    transform: translateY(2px);
+    box-shadow: 0 2px 0 var(--accent-dark);
+}
+
+#overlay button.ghost {
+    background: rgba(14, 22, 18, .75);
+    color: var(--accent);
+    border: 1.5px solid var(--border-hover);
+    box-shadow: none;
+}
+
+#overlay button.ghost:hover {
+    border-color: var(--accent);
+}
