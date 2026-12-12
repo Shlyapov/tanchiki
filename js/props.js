@@ -315,7 +315,7 @@ const PROPS = {
         w: 110,
         h: 32,
         solid: true,
-        blocksBullets: false,
+        blocksBullets: true,
         layer: 1,
         draw(c, p) {
             const x = p.x - p.w / 2;

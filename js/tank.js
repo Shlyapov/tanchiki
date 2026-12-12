@@ -2,16 +2,18 @@ let paintImage = null;
 
 function getTankPalette(t, hull) {
     const base = hull.pal;
-    const isFriendly = (t.team === 'player' || t.team === 'ally');
+    const isDm = (typeof G !== 'undefined' && G.mode === 'dm');
+    const isFriendly = !isDm && (t.team === 'player' || t.team === 'ally');
+    const teamTag = isDm ? '#4ce07a' : (isFriendly ? '#4db3ff' : '#ff4d4d');
     return {
-        body: base.body,
-        light: base.light,
+        body: isDm ? '#4ca664' : base.body,
+        light: isDm ? '#78d48f' : base.light,
         track: base.track,
-        edge: base.edge,
-        turret: base.turret,
+        edge: isDm ? '#265934' : base.edge,
+        turret: isDm ? '#3d8f52' : base.turret,
         gunDark: base.gunDark,
         gunLight: base.gunLight,
-        teamTag: isFriendly ? '#4db3ff' : '#ff4d4d'
+        teamTag
     };
 }
 
@@ -28,6 +30,7 @@ function makeTank(x, y, team, hullId, gunId) {
         gunId,
         angle: team === 'player' || team === 'ally' ? 0 : Math.PI,
         turretAngle: team === 'player' || team === 'ally' ? 0 : Math.PI,
+        turretTurnVel: 0,
         hp: hull.hp,
         maxHp: hull.hp,
         cooldown: 0,
@@ -52,6 +55,19 @@ function makeTank(x, y, team, hullId, gunId) {
         strafeTimer: 1 + Math.random() * 2,
         slowTimer: 0
     };
+}
+
+function drawPaintFill(c, x, y, w, h, paintImg, tintAlpha = 0.14) {
+    if (!paintImg) return false;
+    c.save();
+    c.clip();
+    c.drawImage(paintImg, x, y, w, h);
+    if (tintAlpha > 0) {
+        c.fillStyle = `rgba(10, 16, 13, ${tintAlpha})`;
+        c.fillRect(x, y, w, h);
+    }
+    c.restore();
+    return true;
 }
 
 function drawTankReloadBar(c, t, yOffset) {
@@ -245,7 +261,6 @@ function drawHullDetails(c, hull, pal, hullId, teamTag = null) {
         c.fillRect(-hw + 3, -hh * 0.62, 11, hh * 1.24);
     }
 
-    // Аккуратный командный значок в корме корпуса (не ломает форму и цвет танка)
     if (teamTag) {
         c.fillStyle = teamTag;
         rrect(c, -hw + 2.5, -hh * 0.42, 4.5, hh * 0.84, 1.5);
@@ -253,21 +268,30 @@ function drawHullDetails(c, hull, pal, hullId, teamTag = null) {
     }
 }
 
-function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb = false) {
+function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb = false, paintImg = null) {
+    const paintBoundsX = -r * 1.65;
+    const paintBoundsY = -r * 1.25;
+    const paintBoundsW = r * 3.1;
+    const paintBoundsH = r * 2.5;
+
     if (gunId === 'smokey') {
+        c.beginPath();
+        rrect(c, -r * 0.85, -r * 0.78, r * 1.7, r * 1.56, 2);
+        c.fillStyle = pal.turret;
+        c.fill();
+        drawPaintFill(c, paintBoundsX, paintBoundsY, paintBoundsW, paintBoundsH, paintImg);
+        rrect(c, -r * 0.85, -r * 0.78, r * 1.7, r * 1.56, 2);
+        c.strokeStyle = pal.edge;
+        c.lineWidth = 2;
+        c.stroke();
+
+        // Barrel & mechanical details over paint
         c.fillStyle = pal.gunDark;
         c.fillRect(r * 0.65, -2.5, gun.barrel.len, 5);
         c.fillStyle = pal.gunLight;
         c.fillRect(r * 0.65, -2.5, gun.barrel.len * 0.75, 1.5);
         c.fillStyle = '#383d3b';
         c.fillRect(r * 0.65 + gun.barrel.len - 4, -3.2, 4, 6.4);
-
-        c.fillStyle = pal.turret;
-        rrect(c, -r * 0.85, -r * 0.78, r * 1.7, r * 1.56, 2);
-        c.fill();
-        c.strokeStyle = pal.edge;
-        c.lineWidth = 2;
-        c.stroke();
 
         c.fillStyle = pal.edge;
         c.beginPath();
@@ -277,6 +301,16 @@ function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb
     }
 
     if (gunId === 'thunder') {
+        c.beginPath();
+        c.rect(-r * 1.25, -r * 0.92, r * 2.25, r * 1.84);
+        c.fillStyle = pal.turret;
+        c.fill();
+        drawPaintFill(c, paintBoundsX, paintBoundsY, paintBoundsW, paintBoundsH, paintImg);
+        c.strokeStyle = pal.edge;
+        c.lineWidth = 2.2;
+        c.strokeRect(-r * 1.25, -r * 0.92, r * 2.25, r * 1.84);
+
+        // Barrel & trim over paint
         c.fillStyle = pal.gunDark;
         c.fillRect(r * 0.6, -5.25, gun.barrel.len - 7, 10);
         c.fillStyle = pal.gunLight;
@@ -286,26 +320,12 @@ function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb
         c.fillStyle = gun.color;
         c.fillRect(r * 0.6 + gun.barrel.len - 1, -4, 1.5, 8);
 
-        c.fillStyle = pal.turret;
-        c.fillRect(-r * 1.25, -r * 0.92, r * 2.25, r * 1.84);
-        c.strokeStyle = pal.edge;
-        c.lineWidth = 2.2;
-        c.strokeRect(-r * 1.25, -r * 0.92, r * 2.25, r * 1.84);
-
         c.fillStyle = pal.edge;
         c.fillRect(-r * 0.55, -r * 0.35, r * 0.7, r * 0.7);
         return;
     }
 
     if (gunId === 'railgun') {
-        c.fillStyle = pal.gunDark;
-        c.fillRect(r * 0.7, -2.8, gun.barrel.len + 6, 5.6);
-        c.fillStyle = pal.gunLight;
-        c.fillRect(r * 0.7, -2.8, (gun.barrel.len + 6) * 0.8, 1.6);
-        for (const cx of [20, 25]) {
-            c.fillStyle = isCharging ? '#ffd15c' : gun.color;
-            c.fillRect(r * 0.5 + cx, -2.5, 2.5, 5.0);
-        }
         c.beginPath();
         c.moveTo(r * 1.05, 0);
         c.lineTo(r * 0.35, -r * 0.95);
@@ -316,9 +336,29 @@ function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb
         c.closePath();
         c.fillStyle = pal.turret;
         c.fill();
+        drawPaintFill(c, paintBoundsX, paintBoundsY, paintBoundsW, paintBoundsH, paintImg);
+
+        c.beginPath();
+        c.moveTo(r * 1.05, 0);
+        c.lineTo(r * 0.35, -r * 0.95);
+        c.lineTo(-r * 1.18, -r * 0.88);
+        c.lineTo(-r * 1.52, 0);
+        c.lineTo(-r * 1.18, r * 0.88);
+        c.lineTo(r * 0.35, r * 0.95);
+        c.closePath();
         c.strokeStyle = pal.edge;
         c.lineWidth = 2;
         c.stroke();
+
+        // Rails & coils over paint
+        c.fillStyle = pal.gunDark;
+        c.fillRect(r * 0.7, -2.8, gun.barrel.len + 6, 5.6);
+        c.fillStyle = pal.gunLight;
+        c.fillRect(r * 0.7, -2.8, (gun.barrel.len + 6) * 0.8, 1.6);
+        for (const cx of [20, 25]) {
+            c.fillStyle = isCharging ? '#ffd15c' : gun.color;
+            c.fillRect(r * 0.5 + cx, -2.5, 2.5, 5.0);
+        }
         c.fillStyle = pal.gunDark;
         c.fillRect(6, -2.5, 5, 5.0);
         c.fillStyle = isCharging ? '#ffd15c' : gun.color;
@@ -327,6 +367,16 @@ function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb
     }
 
     if (gunId === 'twins') {
+        c.beginPath();
+        rrect(c, -r * 1.25, -r * 1.08, r * 2.0, r * 2.16, 4);
+        c.fillStyle = pal.turret;
+        c.fill();
+        drawPaintFill(c, paintBoundsX, paintBoundsY, paintBoundsW, paintBoundsH, paintImg);
+        rrect(c, -r * 1.25, -r * 1.08, r * 2.0, r * 2.16, 4);
+        c.strokeStyle = pal.edge;
+        c.lineWidth = 2;
+        c.stroke();
+
         for (const sy of [-r * 0.52, r * 0.52]) {
             c.fillStyle = pal.gunDark;
             c.fillRect(r * 0.55, sy - 2.8, gun.barrel.len, 5.6);
@@ -336,13 +386,6 @@ function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb
             c.fillRect(r * 0.55 + gun.barrel.len - 2.5, sy - 3.3, 2.5, 6.6);
         }
 
-        c.fillStyle = pal.turret;
-        rrect(c, -r * 1.25, -r * 1.08, r * 2.0, r * 2.16, 4);
-        c.fill();
-        c.strokeStyle = pal.edge;
-        c.lineWidth = 2;
-        c.stroke();
-
         c.fillStyle = pal.edge;
         c.beginPath();
         c.arc(-r * 0.12, 0, r * 0.25, 0, TAU);
@@ -351,18 +394,21 @@ function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb
     }
 
     if (gunId === 'ricochet') {
+        c.beginPath();
+        c.arc(0, 0, r * 0.92, 0, TAU);
+        c.fillStyle = pal.turret;
+        c.fill();
+        drawPaintFill(c, paintBoundsX, paintBoundsY, paintBoundsW, paintBoundsH, paintImg);
+        c.beginPath();
+        c.arc(0, 0, r * 0.92, 0, TAU);
+        c.strokeStyle = pal.edge;
+        c.lineWidth = 2;
+        c.stroke();
+
         c.fillStyle = pal.gunDark;
         c.fillRect(r * 0.55, -4.5, gun.barrel.len * 0.52, 9);
         c.fillStyle = gun.color;
         c.fillRect(r * 0.55 + gun.barrel.len * 0.52 - 2.5, -5.5, 2.5, 11);
-
-        c.fillStyle = pal.turret;
-        c.beginPath();
-        c.arc(0, 0, r * 0.92, 0, TAU);
-        c.fill();
-        c.strokeStyle = pal.edge;
-        c.lineWidth = 2;
-        c.stroke();
 
         c.fillStyle = '#1c242b';
         rrect(c, -r * 1.18, -r * 0.58, r * 0.44, r * 1.16, 2);
@@ -376,7 +422,7 @@ function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb
         }
 
         c.fillStyle = pal.light;
-        c.globalAlpha = 0.4;
+        c.globalAlpha = 0.35;
         c.beginPath();
         c.arc(r * 0.05, 0, r * 0.38, 0, TAU);
         c.fill();
@@ -393,23 +439,12 @@ function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb
         c.fillStyle = gun.color;
         c.fillRect(r * 0.5 + shortLen - 2, -6, 2.5, 12);
 
-        const cells = [
-            { x: r * 0.15, y: -r * 0.95, w: r * 0.65, h: r * 0.36 },
-            { x: r * 0.15, y: r * 0.59, w: r * 0.65, h: r * 0.36 },
-            { x: -r * 0.85, y: r * 0.58, w: r * 0.62, h: r * 0.36 }
-        ];
-        for (const cell of cells) {
-            c.fillStyle = pal.gunDark;
-            rrect(c, cell.x, cell.y, cell.w, cell.h, 1.5);
-            c.fill();
-            c.strokeStyle = gun.color;
-            c.lineWidth = 1.2;
-            c.stroke();
-        }
-
-        c.fillStyle = pal.turret;
+        c.beginPath();
         rrect(c, -r * 0.88, -r * 0.78, r * 1.68, r * 1.56, 3);
+        c.fillStyle = pal.turret;
         c.fill();
+        drawPaintFill(c, -r * 0.88, -r * 0.78, r * 1.68, r * 1.56, paintImg);
+        rrect(c, -r * 0.88, -r * 0.78, r * 1.68, r * 1.56, 3);
         c.strokeStyle = pal.edge;
         c.lineWidth = 2;
         c.stroke();
@@ -417,6 +452,16 @@ function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb
     }
 
     if (gunId === 'freeze') {
+        c.beginPath();
+        rrect(c, -r * 0.95, -r * 0.75, r * 1.75, r * 1.5, 5);
+        c.fillStyle = pal.turret;
+        c.fill();
+        drawPaintFill(c, paintBoundsX, paintBoundsY, paintBoundsW, paintBoundsH, paintImg);
+        rrect(c, -r * 0.95, -r * 0.75, r * 1.75, r * 1.5, 5);
+        c.strokeStyle = pal.edge;
+        c.lineWidth = 2;
+        c.stroke();
+
         c.fillStyle = pal.gunDark;
         c.beginPath();
         c.moveTo(r * 0.5, -3.5);
@@ -427,13 +472,6 @@ function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb
         c.fill();
         c.fillStyle = gun.color;
         c.fillRect(r * 0.5 + gun.barrel.len * 0.75 - 2, -6.5, 2.5, 13);
-
-        c.fillStyle = pal.turret;
-        rrect(c, -r * 0.95, -r * 0.75, r * 1.75, r * 1.5, 5);
-        c.fill();
-        c.strokeStyle = pal.edge;
-        c.lineWidth = 2;
-        c.stroke();
 
         c.save();
         c.translate(-r * 0.22, 0);
@@ -447,6 +485,30 @@ function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb
     }
 
     if (gunId === 'firebird') {
+        c.beginPath();
+        c.moveTo(r * 0.95, -r * 0.52);
+        c.lineTo(r * 0.95, r * 0.52);
+        c.lineTo(-r * 0.88, r * 0.84);
+        c.lineTo(-r * 1.05, r * 0.54);
+        c.lineTo(-r * 1.05, -r * 0.54);
+        c.lineTo(-r * 0.88, -r * 0.84);
+        c.closePath();
+        c.fillStyle = pal.turret;
+        c.fill();
+        drawPaintFill(c, paintBoundsX, paintBoundsY, paintBoundsW, paintBoundsH, paintImg);
+
+        c.beginPath();
+        c.moveTo(r * 0.95, -r * 0.52);
+        c.lineTo(r * 0.95, r * 0.52);
+        c.lineTo(-r * 0.88, r * 0.84);
+        c.lineTo(-r * 1.05, r * 0.54);
+        c.lineTo(-r * 1.05, -r * 0.54);
+        c.lineTo(-r * 0.88, -r * 0.84);
+        c.closePath();
+        c.strokeStyle = pal.edge;
+        c.lineWidth = 2;
+        c.stroke();
+
         c.fillStyle = pal.gunDark;
         c.beginPath();
         c.moveTo(r * 0.4, -3.5);
@@ -459,24 +521,32 @@ function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb
         c.fill();
         c.fillStyle = gun.color;
         c.fillRect(r * 0.4 + gun.barrel.len - 2.5, -7.2, 2.5, 14.4);
-
-        c.beginPath();
-        c.moveTo(r * 0.95, -r * 0.52);
-        c.lineTo(r * 0.95, r * 0.52);
-        c.lineTo(-r * 0.88, r * 0.84);
-        c.lineTo(-r * 1.05, r * 0.54);
-        c.lineTo(-r * 1.05, -r * 0.54);
-        c.lineTo(-r * 0.88, -r * 0.84);
-        c.closePath();
-        c.fillStyle = pal.turret;
-        c.fill();
-        c.strokeStyle = pal.edge;
-        c.lineWidth = 2;
-        c.stroke();
         return;
     }
 
     if (gunId === 'isida') {
+        c.beginPath();
+        c.moveTo(r * 0.72, -r * 0.68);
+        c.quadraticCurveTo(r * 0.15, -r * 0.92, -r * 0.55, -r * 0.72);
+        c.quadraticCurveTo(-r * 1.08, -r * 0.45, -r * 1.08, 0);
+        c.quadraticCurveTo(-r * 1.08, r * 0.45, -r * 0.55, r * 0.72);
+        c.quadraticCurveTo(r * 0.15, r * 0.92, r * 0.72, r * 0.68);
+        c.closePath();
+        c.fillStyle = pal.turret;
+        c.fill();
+        drawPaintFill(c, paintBoundsX, paintBoundsY, paintBoundsW, paintBoundsH, paintImg);
+
+        c.beginPath();
+        c.moveTo(r * 0.72, -r * 0.68);
+        c.quadraticCurveTo(r * 0.15, -r * 0.92, -r * 0.55, -r * 0.72);
+        c.quadraticCurveTo(-r * 1.08, -r * 0.45, -r * 1.08, 0);
+        c.quadraticCurveTo(-r * 1.08, r * 0.45, -r * 0.55, r * 0.72);
+        c.quadraticCurveTo(r * 0.15, r * 0.92, r * 0.72, r * 0.68);
+        c.closePath();
+        c.strokeStyle = pal.edge;
+        c.lineWidth = 2;
+        c.stroke();
+
         for (const sy of [-r * 0.46, r * 0.46]) {
             c.fillStyle = pal.gunDark;
             c.beginPath();
@@ -490,20 +560,6 @@ function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb
             c.fillRect(r * 0.2 + gun.barrel.len * 0.82, sy - 2.3, 3, 4.6);
         }
 
-        c.beginPath();
-        c.moveTo(r * 0.72, -r * 0.68);
-        c.quadraticCurveTo(r * 0.15, -r * 0.92, -r * 0.55, -r * 0.72);
-        c.quadraticCurveTo(-r * 1.08, -r * 0.45, -r * 1.08, 0);
-        c.quadraticCurveTo(-r * 1.08, r * 0.45, -r * 0.55, r * 0.72);
-        c.quadraticCurveTo(r * 0.15, r * 0.92, r * 0.72, r * 0.68);
-        c.closePath();
-        c.fillStyle = pal.turret;
-        c.fill();
-        c.strokeStyle = pal.edge;
-        c.lineWidth = 2;
-        c.stroke();
-
-        // Белый шарик между зубчиками при холостой стрельбе без цели
         if (showIdleOrb) {
             const orbX = r * 0.2 + gun.barrel.len * 0.85;
             c.save();
@@ -522,6 +578,7 @@ function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb
     c.arc(0, 0, r, 0, TAU);
     c.fillStyle = pal.turret;
     c.fill();
+    drawPaintFill(c, paintBoundsX, paintBoundsY, paintBoundsW, paintBoundsH, paintImg);
 }
 
 function drawAimLockOn(c, t) {
@@ -557,12 +614,13 @@ function drawAimLockOn(c, t) {
 }
 
 function drawTeamMarkerDot(c, t, pal) {
-    const isFriendly = (t.team === 'player' || t.team === 'ally');
+    const isDm = (typeof G !== 'undefined' && G.mode === 'dm');
+    const isFriendly = !isDm && (t.team === 'player' || t.team === 'ally');
     c.save();
     c.translate(t.x, t.y - t.hull.h / 2 - 9);
     c.fillStyle = pal.teamTag;
     c.beginPath();
-    if (isFriendly) {
+    if (isDm || isFriendly) {
         c.arc(0, 0, 3.2, 0, TAU);
     } else {
         c.moveTo(0, 3.6);
@@ -577,7 +635,10 @@ function drawTeamMarkerDot(c, t, pal) {
 function drawTank(c, t) {
     const hull = t.hull,
         gun = t.gun;
-    const isFriendly = (t.team === 'player' || t.team === 'ally');
+    const isDm = (typeof G !== 'undefined' && G.mode === 'dm');
+    const isFriendly = !isDm && (t.team === 'player' || t.team === 'ally');
+    const isPlayerTank = (typeof G !== 'undefined' && t === G.player);
+    const activePaint = isPlayerTank ? paintImage : null;
     const pal = getTankPalette(t, hull);
     const r = hull.turretR;
 
@@ -606,14 +667,17 @@ function drawTank(c, t) {
     drawTracksAssembly(c, hull, pal, t.hullId);
 
     traceHullShape(c, hull, t.hullId);
-    if (paintImage) {
-        c.save();
-        c.clip();
-        c.drawImage(paintImage, -hull.w / 2 - 2, -hull.h / 2 - 2, hull.w + 4, hull.h + 4);
-        c.restore();
-    } else {
-        c.fillStyle = pal.body;
-        c.fill();
+    c.fillStyle = pal.body;
+    c.fill();
+    if (activePaint) {
+        if (typeof drawPaintFill === 'function') {
+            drawPaintFill(c, -hull.w / 2 - 2, -hull.h / 2 - 2, hull.w + 4, hull.h + 4, activePaint);
+        } else {
+            c.save();
+            c.clip();
+            c.drawImage(activePaint, -hull.w / 2 - 2, -hull.h / 2 - 2, hull.w + 4, hull.h + 4);
+            c.restore();
+        }
     }
 
     drawHullDetails(c, hull, pal, t.hullId, pal.teamTag);
@@ -632,7 +696,7 @@ function drawTank(c, t) {
     c.rotate(t.angle);
     c.translate(offX, 0);
     c.rotate(t.turretAngle - t.angle);
-    drawTurretAndGun(c, t.gunId, gun, pal, r, Boolean(t.isCharging), showIdleOrb);
+    drawTurretAndGun(c, t.gunId, gun, pal, r, Boolean(t.isCharging), showIdleOrb, activePaint);
     c.restore();
     c.restore();
 
@@ -641,7 +705,7 @@ function drawTank(c, t) {
         drawTeamMarkerDot(c, t, pal);
     }
 
-    if (!isFriendly && t.alive && !t.dead && typeof G !== 'undefined' && G.player && typeof getAimedEnemyTarget === 'function') {
+    if (t !== G.player && !isFriendly && t.alive && !t.dead && typeof G !== 'undefined' && G.player && typeof getAimedEnemyTarget === 'function') {
         if (getAimedEnemyTarget(G.player) === t) {
             drawAimLockOn(c, t);
         }
@@ -656,12 +720,12 @@ function drawTank(c, t) {
         c.fillStyle = 'rgba(0,0,0,.55)';
         rrect(c, bx, by, bw, 5, 2);
         c.fill();
-        c.fillStyle = isFriendly ? '#4db3ff' : '#ff4d4d';
+        c.fillStyle = isFriendly ? '#4db3ff' : (isDm ? '#4ce07a' : '#ff4d4d');
         rrect(c, bx, by, bw * clamp(t.hp / t.maxHp, 0, 1), 5, 2);
         c.fill();
     }
 
-    if (typeof G !== 'undefined' && t === G.player && t.alive && !t.dead) {
+    if (isPlayerTank && t.alive && !t.dead) {
         const reloadOffset = hasHpBar ? (-hull.h / 2 - 23) : (-hull.h / 2 - 17);
         drawTankReloadBar(c, t, reloadOffset);
     }

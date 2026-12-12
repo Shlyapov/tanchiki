@@ -9,5 +9,6 @@ const MAPS_MANIFEST = [
     { id: 'outpost', name: 'Аванпост', url: 'maps/outpost.xml' },
     { id: 'quarry', name: 'Карьер', url: 'maps/quarry.xml' },
     { id: 'harbor', name: 'Гавань', url: 'maps/harbor.xml' },
-    { id: 'maze', name: 'Лабиринт 2', url: 'maps/maze.xml' }
+    { id: 'maze', name: 'Лабиринт 2', url: 'maps/maze.xml' },
+    { id: 'sectioned_complex', name: 'Секционный комплекс', url: 'maps/sectioned_complex.xml' }
 ];

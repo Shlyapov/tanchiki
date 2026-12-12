@@ -1,61 +1,114 @@
 #hud {
     position: absolute;
-    left: 16px;
-    bottom: 16px;
+    left: 18px;
+    bottom: 18px;
     z-index: 5;
     display: none;
-    min-width: 244px;
-    padding: 12px 15px;
-    background: linear-gradient(180deg, rgba(16, 26, 20, .86), rgba(9, 15, 11, .88));
+    width: 276px;
+    padding: 14px 16px;
+    background: linear-gradient(165deg, rgba(16, 26, 21, 0.88), rgba(8, 13, 10, 0.92));
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, .45);
-    backdrop-filter: blur(6px);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.52);
+    backdrop-filter: blur(10px);
+    font-variant-numeric: tabular-nums;
 }
 
-#hud .row {
+.hud-top {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.hud-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.hud-stat:last-child {
+    align-items: flex-end;
+}
+
+.hud-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.4px;
+    color: var(--fg-faint);
+}
+
+.hud-val {
+    font-family: 'Chakra Petch', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--fg);
+}
+
+.hud-val.score {
+    color: var(--warn);
+}
+
+.hud-meters {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.meter-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 12px;
-    margin-bottom: 6px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.9px;
     color: var(--fg-dim);
 }
 
-#hud .row span:last-child {
-    color: var(--fg);
-    font-weight: 600;
-}
-
-#hud .gun {
-    margin-top: 6px;
-    padding-top: 6px;
-    border-top: 1px solid rgba(143, 214, 148, .12);
-    font-size: 11px;
-    letter-spacing: .5px;
-    color: var(--accent);
-    opacity: .85;
-}
-
 .bar {
-    height: 9px;
-    margin-bottom: 9px;
-    background: #09100c;
-    border: 1px solid rgba(255, 255, 255, .06);
-    border-radius: 5px;
+    height: 8px;
+    margin-bottom: 6px;
+    background: rgba(5, 9, 7, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 999px;
     overflow: hidden;
 }
 
-.bar>div {
+.bar.reload-bar {
+    height: 6px;
+    margin-bottom: 2px;
+}
+
+.bar > div {
     height: 100%;
     width: 100%;
-    transition: width .08s linear;
+    border-radius: inherit;
+    transition: width 0.07s linear;
 }
 
 #hpFill {
-    background: linear-gradient(90deg, #3c9b4f, #8fe89c);
+    background: linear-gradient(90deg, #359649, #86eb96);
 }
 
 #rlFill {
-    background: linear-gradient(90deg, #b68a28, var(--warn));
+    background: linear-gradient(90deg, #c69224, var(--warn));
+}
+
+#hud .gun {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    font-family: 'Chakra Petch', sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    color: var(--accent);
+}
+
+.hud-sub {
+    margin-top: 3px;
+    font-size: 11px;
+    color: var(--fg-dim);
 }

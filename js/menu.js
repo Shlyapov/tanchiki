@@ -125,6 +125,9 @@ function buildMenu() {
             o.textContent = mapInfo.name;
             ms.appendChild(o);
         }
+        if (MAPS_MANIFEST.some(m => m.id === 'sectioned_complex')) {
+            ms.value = 'sectioned_complex';
+        }
     }
 
     const mouseAimToggle = document.getElementById('mouseAimToggle');

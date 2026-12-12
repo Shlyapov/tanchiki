@@ -1,54 +1,61 @@
 button {
-    font-family: inherit;
+    font-family: 'Chakra Petch', 'Inter', sans-serif;
     border: none;
     cursor: pointer;
     letter-spacing: 2px;
     font-weight: 700;
-    transition: transform .12s ease, box-shadow .15s ease, filter .15s ease, background .15s ease;
+    transition: transform 0.12s ease, box-shadow 0.16s ease, filter 0.16s ease, background 0.16s ease, border-color 0.16s ease;
 }
 
-button:hover {
-    filter: brightness(1.05);
+button:hover:not(:disabled) {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+}
+
+button:disabled {
+    opacity: 0.65;
+    cursor: wait;
 }
 
 #startBtn {
-    margin-top: 10px;
-    padding: 14px 56px;
-    font-size: 17px;
-    font-weight: 800;
+    width: 100%;
+    padding: 15px 28px;
+    font-size: 16px;
+    font-weight: 700;
     letter-spacing: 3.5px;
     border-radius: var(--radius-md);
-    color: #08170c;
-    background: linear-gradient(180deg, #a8f0b2, var(--accent-soft));
-    box-shadow: 0 6px 0 var(--accent-dark), 0 12px 28px rgba(109, 220, 122, .25);
+    color: #06160a;
+    background: linear-gradient(180deg, #9af2a7, var(--accent-soft));
+    box-shadow: 0 5px 0 var(--accent-dark), 0 14px 30px rgba(88, 207, 107, 0.28);
 }
 
-#startBtn:active {
+#startBtn:active:not(:disabled) {
     transform: translateY(3px);
-    box-shadow: 0 3px 0 var(--accent-dark);
+    box-shadow: 0 2px 0 var(--accent-dark);
 }
 
 #overlay button {
-    padding: 12px 38px;
-    font-size: 14px;
+    padding: 12px 30px;
+    font-size: 13px;
     border-radius: var(--radius-sm);
-    background: linear-gradient(180deg, #a2ebb0, var(--accent));
-    color: #08170c;
+    background: linear-gradient(180deg, #96eea4, var(--accent-soft));
+    color: #06160a;
     box-shadow: 0 4px 0 var(--accent-dark);
 }
 
-#overlay button:active {
+#overlay button:active:not(:disabled) {
     transform: translateY(2px);
     box-shadow: 0 2px 0 var(--accent-dark);
 }
 
 #overlay button.ghost {
-    background: rgba(14, 22, 18, .75);
+    background: rgba(14, 22, 18, 0.8);
     color: var(--accent);
-    border: 1.5px solid var(--border-hover);
+    border: 1px solid var(--border-hover);
     box-shadow: none;
 }
 
-#overlay button.ghost:hover {
+#overlay button.ghost:hover:not(:disabled) {
     border-color: var(--accent);
+    background: rgba(23, 36, 29, 0.95);
 }

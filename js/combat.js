@@ -1,5 +1,12 @@
+function isFreeForAll() {
+    return typeof G !== 'undefined' && G.mode === 'dm';
+}
+
 function isSameTeam(a, b) {
     if (!a || !b) return false;
+    if (isFreeForAll()) {
+        return typeof a === 'object' && typeof b === 'object' && a === b;
+    }
     const aFriendly = (a === 'player' || a === 'ally' || (typeof a === 'object' && (a.team === 'player' || a.team === 'ally')));
     const bFriendly = (b === 'player' || b === 'ally' || (typeof b === 'object' && (b.team === 'player' || b.team === 'ally')));
     return aFriendly === bFriendly;
@@ -7,7 +14,14 @@ function isSameTeam(a, b) {
 
 function canDamageTank(attackerOrTeam, target) {
     if (!target || !target.alive || target.dead || target.spawnTimer > 0) return false;
-    const attackerTeam = (typeof attackerOrTeam === 'object' && attackerOrTeam) ? attackerOrTeam.team : attackerOrTeam;
+    const source = (attackerOrTeam && attackerOrTeam.owner) ? attackerOrTeam.owner : attackerOrTeam;
+    if (isFreeForAll()) {
+        if (typeof source === 'object' && source && source === target) {
+            return false;
+        }
+        return true;
+    }
+    const attackerTeam = (typeof source === 'object' && source) ? source.team : source;
     if (!attackerTeam) return true;
     return !isSameTeam(attackerTeam, target.team);
 }
@@ -22,11 +36,15 @@ function lineIntersectsProp(x1, y1, x2, y2, p) {
         const t = i / steps;
         const px = x1 + (x2 - x1) * t;
         const py = y1 + (y2 - y1) * t;
-        if (p.shape === 'rect') {
-            if (Math.abs(px - p.x) <= p.w / 2 && Math.abs(py - p.y) <= p.h / 2) return true;
-        } else {
-            if (Math.hypot(px - p.x, py - p.y) <= p.w / 2) return true;
-        }
+        if (propBlocksPoint(px, py, p, 0)) return true;
+    }
+    return false;
+}
+
+function lineIntersectsSegmentProps(x1, y1, x2, y2, props) {
+    for (const p of props) {
+        if (!p || !p.blocksBullets) continue;
+        if (lineIntersectsProp(x1, y1, x2, y2, p)) return true;
     }
     return false;
 }
@@ -46,9 +64,9 @@ function hasMapLineOfSight(x1, y1, x2, y2) {
 function getAimedEnemyTarget(shooter) {
     if (!shooter || !shooter.alive || shooter.dead || typeof G === 'undefined') return null;
 
-    const enemies = (shooter.team === 'bot')
-        ? [G.player, ...(G.allies || [])]
-        : (G.bots || []);
+    const enemies = isFreeForAll()
+        ? [G.player, ...(G.bots || []), ...(G.allies || [])].filter(t => t && t !== shooter)
+        : ((shooter.team === 'bot') ? [G.player, ...(G.allies || [])] : (G.bots || []));
 
     const aimAngle = shooter.turretAngle;
     const cosA = Math.cos(aimAngle);
@@ -85,6 +103,125 @@ function getAimedEnemyTarget(shooter) {
     return best;
 }
 
+function spawnSolidCircle(x, y, color, startR = 4, endR = 18, life = 0.16) {
+    G.particles.push({
+        kind: 'solidCircle',
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        startR,
+        endR,
+        size: startR,
+        life,
+        maxLife: life,
+        color,
+        alphaScale: 0.72
+    });
+}
+
+function spawnFadeCircle(x, y, color, radius = 6, life = 0.16) {
+    G.particles.push({
+        kind: 'fadeCircle',
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        size: radius,
+        life,
+        maxLife: life,
+        color
+    });
+}
+
+function spawnPenetrationSparks(x, y, color, dirX, dirY, count = 10) {
+    const baseAngle = Math.atan2(dirY, dirX);
+    for (let i = 0; i < count; i++) {
+        const spreadAngle = baseAngle + (Math.random() - 0.5) * 0.65;
+        const speed = 160 + Math.random() * 240;
+        const life = 0.16 + Math.random() * 0.14;
+        G.particles.push({
+            kind: 'spark',
+            x: x + dirX * (2 + Math.random() * 6),
+            y: y + dirY * (2 + Math.random() * 6),
+            vx: Math.cos(spreadAngle) * speed,
+            vy: Math.sin(spreadAngle) * speed,
+            life,
+            maxLife: life,
+            color,
+            size: 2 + Math.random() * 2
+        });
+    }
+}
+
+function spawnHealPlus(t) {
+    if (!t) return;
+    const life = 0.36;
+    G.particles.push({
+        kind: 'plus',
+        x: t.x + (Math.random() - 0.5) * (t.r || 20) * 1.0,
+        y: t.y + (Math.random() - 0.5) * (t.r || 20) * 0.6,
+        vx: (Math.random() - 0.5) * 16,
+        vy: -28 - Math.random() * 16,
+        life,
+        maxLife: life,
+        color: '#7cf59b',
+        size: 3.4 + Math.random() * 1.4
+    });
+}
+
+function spawnTurretHitParticles(b, target, hitX, hitY, opts = {}) {
+    const gunId = (b.owner && b.owner.gunId) ? b.owner.gunId : null;
+    const color = b.color || '#ffffff';
+    const scale = opts.isProp ? 0.85 : 1;
+
+    if (b.isFlame || b.isFreeze) {
+        for (let k = 0; k < 4; k++) {
+            const a = Math.random() * TAU;
+            const sp = Math.random() * 80 * scale;
+            G.particles.push({
+                x: hitX,
+                y: hitY,
+                vx: Math.cos(a) * sp,
+                vy: Math.sin(a) * sp,
+                life: 0.18 + Math.random() * 0.15,
+                maxLife: 0.35,
+                color,
+                size: 2 + Math.random() * 2.5,
+                alphaScale: 0.35
+            });
+        }
+        return;
+    }
+
+    switch (gunId) {
+        case 'smokey':
+            spawnSolidCircle(hitX, hitY, color, 15 * scale, 25 * scale, 0.3);
+            break;
+        case 'twins':
+            spawnFadeCircle(hitX, hitY, color, Math.max(4.5, (b.r || 5.5) * 1.1) * scale, 0.15);
+            break;
+        case 'ricochet':
+            explode(hitX, hitY, color, Math.max(4, Math.round(7 * scale)), 110 * scale);
+            break;
+        case 'thunder':
+            spawnSolidCircle(hitX, hitY, color, 50 * scale, 60 * scale, 0.3);
+            explode(hitX, hitY, color, Math.max(5, Math.round(7 * scale)), 110 * scale);
+            break;
+        case 'hammer':
+            explode(hitX, hitY, color, 3, 60 * scale);
+            break;
+        case 'railgun': {
+            const spd = Math.hypot(b.vx || 0, b.vy || 0) || 1;
+            spawnPenetrationSparks(hitX, hitY, color, (b.vx || 0) / spd, (b.vy || 0) / spd, Math.max(6, Math.round(10 * scale)));
+            break;
+        }
+        default:
+            explode(hitX, hitY, color, Math.max(5, Math.round(8 * scale)), 120 * scale);
+            break;
+    }
+}
+
 function fireRailgunBeam(t) {
     const g = t.gun;
     let endDist = g.range;
@@ -95,15 +232,22 @@ function fireRailgunBeam(t) {
     for (let d = 12; d <= g.range; d += 8) {
         const px = t.x + cosA * d;
         const py = t.y + sinA * d;
+
+        if (typeof pointOutsideBoundary === 'function' && pointOutsideBoundary(px, py, G.map)) {
+            endDist = d;
+            spawnPenetrationSparks(px, py, g.color, cosA, sinA, 8);
+            break;
+        }
+
         let hitWall = false;
         for (const p of props) {
             if (!p || !p.blocksBullets) continue;
-            if (p.shape === 'rect') {
-                if (Math.abs(px - p.x) <= p.w / 2 && Math.abs(py - p.y) <= p.h / 2) hitWall = true;
-            } else {
-                if (Math.hypot(px - p.x, py - p.y) <= p.w / 2) hitWall = true;
+            if (propBlocksPoint(px, py, p, 0)) {
+                hitWall = true;
+                damageProp(p, g.damage);
+                spawnPenetrationSparks(px, py, g.color, cosA, sinA, 9);
+                break;
             }
-            if (hitWall) break;
         }
         if (hitWall) {
             endDist = d;
@@ -121,7 +265,11 @@ function fireRailgunBeam(t) {
         t.vy -= sinA * force * 15;
     }
 
-    const targets = (t.team === 'bot') ? [G.player, ...(G.allies || [])] : (G.bots || []);
+    const targets = isFreeForAll()
+        ? [G.player, ...(G.bots || []), ...(G.allies || [])].filter(x => x && x !== t)
+        : ((t.team === 'bot') ? [G.player, ...(G.allies || [])] : (G.bots || []));
+
+    const hits = [];
     for (const target of targets) {
         if (!canDamageTank(t, target)) continue;
         const dx = target.x - t.x,
@@ -129,31 +277,42 @@ function fireRailgunBeam(t) {
         const dot = dx * cosA + dy * sinA;
         if (dot > 0 && dot <= endDist + target.r) {
             const perp = Math.abs(-dx * sinA + dy * cosA);
-            if (perp < target.r + 5 && hasMapLineOfSight(t.x, t.y, target.x, target.y)) {
-                applyRailKnockback(target, g, cosA, sinA);
-                damageTank(target, g.damage, t);
-                explode(target.x, target.y, g.color, 10, 150);
-                break;
+            if (perp < target.r + 5 && !lineIntersectsSegmentProps(t.x, t.y, target.x, target.y, props)) {
+                hits.push({ target, dot });
             }
         }
     }
+
+    hits.sort((a, b) => a.dot - b.dot);
+    for (const { target } of hits) {
+        applyRailKnockback(target, g, cosA, sinA);
+        damageTank(target, g.damage, t);
+        spawnPenetrationSparks(target.x, target.y, g.color, cosA, sinA, 12);
+    }
 }
 
-function healTank(t, amount) {
+function healTank(t, amount, fromVampirism = false) {
     if (!t || !t.alive || t.dead || t.spawnTimer > 0 || amount <= 0) return;
     const before = t.hp;
     t.hp = Math.min(t.maxHp, t.hp + amount);
-    if (t.hp > before && Math.random() < 0.35) {
-        G.particles.push({
-            x: t.x + (Math.random() - 0.5) * t.r,
-            y: t.y + (Math.random() - 0.5) * t.r,
-            vx: (Math.random() - 0.5) * 30,
-            vy: -25 - Math.random() * 25,
-            life: 0.32,
-            maxLife: 0.32,
-            color: '#7cf59b',
-            size: 2.5
-        });
+    if (t.hp > before) {
+        const chance = fromVampirism ? 0.25 : 0.2;
+        if (Math.random() < chance) {
+            if (fromVampirism || (t.gun && t.gun.isIsida)) {
+                spawnHealPlus(t);
+            } else {
+                G.particles.push({
+                    x: t.x + (Math.random() - 0.5) * t.r,
+                    y: t.y + (Math.random() - 0.5) * t.r,
+                    vx: (Math.random() - 0.5) * 30,
+                    vy: -25 - Math.random() * 25,
+                    life: 0.32,
+                    maxLife: 0.32,
+                    color: '#7cf59b',
+                    size: 2.5
+                });
+            }
+        }
     }
 }
 
@@ -179,11 +338,13 @@ function findIsidaTarget(t) {
     const g = t.gun;
     const range = g.range || 180;
     const cone = g.beamCone || 0.42;
-    const isFriendlyTeam = (t.team === 'player' || t.team === 'ally');
+    const isFriendlyTeam = !isFreeForAll() && (t.team === 'player' || t.team === 'ally');
     const alliesList = isFriendlyTeam
         ? [...new Set([G.player, ...(G.allies || [])].filter(Boolean))]
-        : (G.bots || []);
-    const enemiesList = isFriendlyTeam ? (G.bots || []) : [G.player, ...(G.allies || [])];
+        : [];
+    const enemiesList = isFreeForAll()
+        ? [G.player, ...(G.bots || []), ...(G.allies || [])].filter(x => x && x !== t)
+        : (isFriendlyTeam ? (G.bots || []) : [G.player, ...(G.allies || [])]);
 
     if (t._isidaLockedTarget && isIsidaTargetStillValid(t, t._isidaLockedTarget, t._isidaLockedKind)) {
         return { tank: t._isidaLockedTarget, kind: t._isidaLockedKind };
@@ -273,7 +434,6 @@ function updateIsida(t, dt) {
     const found = findIsidaTarget(t);
 
     if (!found) {
-        // Без цели — только белый шарик между зубчиками, без луча
         t._isidaIdleOrb = { x: mx, y: my, r: 4.2 };
         return;
     }
@@ -284,14 +444,15 @@ function updateIsida(t, dt) {
     const stepDt = Math.min(dt, g.tickRate || 0.08);
 
     if (isHeal) {
-        healTank(target, (g.healPerSec || 36) * stepDt);
+        healTank(target, (g.healPerSec || 36) * stepDt, false);
+        if (Math.random() < 0.22) spawnHealPlus(target);
     } else {
         const prevHp = target.hp;
         const dmg = (g.dps || 46) * stepDt;
         damageTank(target, dmg, t);
         const actualDealt = Math.max(0, prevHp - target.hp);
         const leechAmt = actualDealt * (g.leechRatio ?? 0.5);
-        healTank(t, leechAmt);
+        healTank(t, leechAmt, true);
     }
 
     const maxBeamLen = g.range || 180;
@@ -423,21 +584,27 @@ function fire(t) {
     const pellets = g.pellets || 1;
     const mx = t.x + Math.cos(t.turretAngle) * (t.hull.turretR * 0.4 + g.barrel.len);
     const my = t.y + Math.sin(t.turretAngle) * (t.hull.turretR * 0.4 + g.barrel.len);
+    const baseSpeed = g.speed || 500;
+    const maxRange = g.range || 500;
 
     for (let i = 0; i < pellets; i++) {
-        const a = t.turretAngle + (Math.random() - 0.5) * 2 * g.spread;
-        const spd = pellets > 1 ? g.speed * (0.9 + Math.random() * 0.2) : g.speed;
+        const a = t.turretAngle + (Math.random() - 0.5) * 2 * (g.spread || 0);
+        const spd = pellets > 1 ? baseSpeed * (0.9 + Math.random() * 0.2) : baseSpeed;
+        const life = Math.max(0.08, maxRange / Math.max(1, spd));
         G.bullets.push({
             x: mx,
             y: my,
             vx: Math.cos(a) * spd,
             vy: Math.sin(a) * spd,
-            r: g.shellR,
+            r: g.shellR || 4,
             damage: g.damage,
             splash: g.splash || 0,
             team: t.team,
             color: g.color,
-            life: g.range / spd,
+            life,
+            maxRange,
+            _traveled: 0,
+            _graceDist: 28,
             bounces: g.bounces || 0,
             isFreeze: g.isFreeze,
             isFlame: g.isFlame,
@@ -445,10 +612,10 @@ function fire(t) {
         });
     }
 }
+
 function applyBulletKnockback(t, b) {
     if (!t || !b || typeof t.vx !== 'number' || typeof t.vy !== 'number') return;
 
-    // Фризу и огнемёту отталкивание отключаем
     if (b.isFreeze || b.isFlame || b.knockback === 0) return;
 
     const rawWeight = (t.hull && t.hull.weight) ? t.hull.weight : 1;
@@ -489,29 +656,59 @@ function applyRailKnockback(target, gun, cosA, sinA) {
     target._knockbackTimer = 0.24;
 }
 
+function isBulletOutsideMap(b) {
+    if (!G.map) return false;
+    if (typeof pointOutsideBoundary === 'function' && G.map.boundary && G.map.boundary.length >= 3) {
+        return pointOutsideBoundary(b.x, b.y, G.map);
+    }
+    const w = G.map.w || 1200;
+    const h = G.map.h || 1000;
+    return b.x < -b.r || b.y < -b.r || b.x > w + b.r || b.y > h + b.r;
+}
+
 function updateBullets(dt) {
     for (let i = G.bullets.length - 1; i >= 0; i--) {
         const b = G.bullets[i];
-        b.x += b.vx * dt;
-        b.y += b.vy * dt;
+        const stepX = b.vx * dt;
+        const stepY = b.vy * dt;
+        b.x += stepX;
+        b.y += stepY;
         b.life -= dt;
 
-        let dead = b.life <= 0 || b.x < 0 || b.y < 0 || b.x > G.map.w || b.y > G.map.h;
+        const stepDist = Math.hypot(stepX, stepY);
+        b._traveled = (b._traveled || 0) + stepDist;
+        const inGrace = (b._graceDist || 0) > 0 && b._traveled <= b._graceDist;
 
-        if (!dead) {
+        if (b.life <= 0) {
+            G.bullets.splice(i, 1);
+            continue;
+        }
+
+        if (b.isFlame || b.isFreeze) {
+            if (b.maxRange && b._traveled >= b.maxRange) {
+                G.bullets.splice(i, 1);
+                continue;
+            }
+        }
+
+        let dead = !inGrace && isBulletOutsideMap(b);
+        if (dead) {
+            spawnTurretHitParticles(b, null, b.x, b.y, { isProp: true });
+        }
+
+        if (!dead && !inGrace && G.map && Array.isArray(G.map.props)) {
             for (const p of G.map.props) {
-                if (!p.blocksBullets) continue;
+                if (!p || !p.blocksBullets || p.isBorder) continue;
 
                 let hit = false;
-                if (p.shape === 'rect') {
-                    if (Math.abs(b.x - p.x) < p.w / 2 + b.r && Math.abs(b.y - p.y) < p.h / 2 + b.r) hit = true;
-                } else {
-                    if (Math.hypot(b.x - p.x, b.y - p.y) < p.w / 2 + b.r) hit = true;
+                if (typeof propBlocksPoint === 'function' && propBlocksPoint(b.x, b.y, p, b.r)) {
+                    hit = true;
                 }
 
                 if (hit) {
                     if (b.bounces > 0) {
                         b.bounces--;
+                        spawnTurretHitParticles(b, null, b.x, b.y, { isProp: true });
                         if (p.shape === 'rect') {
                             const overlapX = (p.w / 2 + b.r) - Math.abs(b.x - p.x);
                             const overlapY = (p.h / 2 + b.r) - Math.abs(b.y - p.y);
@@ -529,7 +726,7 @@ function updateBullets(dt) {
                         b.life += 0.5;
                     } else {
                         damageProp(p, b.damage);
-                        explode(b.x, b.y, b.color, 7, 120);
+                        spawnTurretHitParticles(b, null, b.x, b.y, { isProp: true });
                         if (b.splash) splashDamage(b.x, b.y, b.splash, b.damage * 0.6, b.team, b.owner);
                         dead = true;
                         break;
@@ -545,8 +742,8 @@ function updateBullets(dt) {
                 if (Math.hypot(t.x - b.x, t.y - b.y) < t.r + b.r) {
                     applyBulletKnockback(t, b);
                     damageTank(t, b.damage, b.owner);
-                    if (b.isFreeze) t.slowTimer = 2.0;
-                    explode(b.x, b.y, b.color, 10, 150);
+                    if (b.isFreeze) t.slowTimer = 1.6;
+                    spawnTurretHitParticles(b, t, b.x, b.y, { isProp: false });
                     if (b.splash) splashDamage(b.x, b.y, b.splash, b.damage * 0.6, b.team, b.owner);
                     dead = true;
                     break;
@@ -560,7 +757,7 @@ function updateBullets(dt) {
 
 function updateBeams(dt) {
     for (let i = G.beams.length - 1; i >= 0; i--) {
-        G.beams[i].life -= dt/6;
+        G.beams[i].life -= dt / 6;
         if (G.beams[i].life <= 0) G.beams.splice(i, 1);
     }
 }
@@ -603,14 +800,28 @@ function damageTank(t, amount, attacker = null) {
         explode(t.x, t.y, '#ffe08a', 16, 180);
         G.shake = 16;
 
-        const isEnemyKilled = (t.team === 'bot');
-        if (isEnemyKilled) {
-            G.scorePlayer = (G.scorePlayer || 0) + 1;
-            if (!attacker || attacker === G.player || attacker.team === 'player' || attacker.team === 'ally') {
-                G.kills++;
+        if (isFreeForAll()) {
+            if (t === G.player) {
+                G.deaths = (G.deaths || 0) + 1;
+                G.scoreEnemy = (G.scoreEnemy || 0) + 1;
+            } else {
+                G.scorePlayer = (G.scorePlayer || 0) + 1;
+                if (attacker === G.player) {
+                    G.kills = (G.kills || 0) + 1;
+                } else if (attacker && attacker !== G.player) {
+                    G.botKills = (G.botKills || 0) + 1;
+                }
             }
         } else {
-            G.scoreEnemy = (G.scoreEnemy || 0) + 1;
+            const isEnemyKilled = (t.team === 'bot');
+            if (isEnemyKilled) {
+                G.scorePlayer = (G.scorePlayer || 0) + 1;
+                if (!attacker || attacker === G.player || attacker.team === 'player' || attacker.team === 'ally') {
+                    G.kills = (G.kills || 0) + 1;
+                }
+            } else {
+                G.scoreEnemy = (G.scoreEnemy || 0) + 1;
+            }
         }
     }
 }
@@ -626,8 +837,8 @@ function damageProp(p, amount) {
 
 function canSplashDamageTank(shooterTeam, owner, target) {
     if (!target || !target.alive || target.dead || target.spawnTimer > 0) return false;
-    // Самоурон от сплеша при стрельбе в упор по стене разрешён
     if (owner && target === owner) return true;
+    if (isFreeForAll()) return true;
     const team = owner ? owner.team : shooterTeam;
     if (!team) return true;
     return !isSameTeam(team, target.team);
@@ -642,7 +853,6 @@ function splashDamage(x, y, radius, damage, team, owner = null) {
 
         if (d < hitDist) {
             const falloff = Math.max(0.15, 1 - d / hitDist);
-            // При урон по себе чуть гасим отдачу/урон или даём полный — сейчас стоит полный сплеш
             damageTank(t, damage * falloff, (owner && t === owner) ? null : owner);
         }
     }
@@ -654,9 +864,17 @@ function updateParticles(dt) {
         const p = G.particles[i];
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        p.vx *= (1 - 3 * dt);
-        p.vy *= (1 - 3 * dt);
         p.life -= dt;
+
+        if (p.kind === 'solidCircle' && p.maxLife > 0) {
+            const progress = 1 - clamp(p.life / p.maxLife, 0, 1);
+            const r0 = p.startR ?? 4;
+            const r1 = p.endR ?? 18;
+            p.size = r0 + (r1 - r0) * progress;
+        } else {
+            p.vx *= (1 - 3 * dt);
+            p.vy *= (1 - 3 * dt);
+        }
 
         if (p.life <= 0) G.particles.splice(i, 1);
     }
