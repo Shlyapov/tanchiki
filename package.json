@@ -1,0 +1,33 @@
+{
+  "name": "tanchiki1",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "deploy": "gh-pages -d dist"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Shlyapov/tanchiki.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Shlyapov/tanchiki/issues"
+  },
+  "homepage": "https://github.com/Shlyapov/tanchiki#readme",
+  "devDependencies": {
+    "gh-pages": "^6.3.0",
+    "vite": "^8.4.2"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "howler": "^2.2.4",
+    "zod": "^4.6.7"
+  },
+  "type": "commonjs"
+}
