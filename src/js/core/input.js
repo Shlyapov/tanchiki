@@ -13,8 +13,19 @@ canvas.addEventListener('mousemove', e => {
     mouse.y = e.clientY;
 });
 canvas.addEventListener('mousedown', e => { if (e.button === 0) mouse.down = true; });
-canvas.addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; });
+// Отпускание кнопки ловим на window: иначе при уходе курсора с канваса стрельба «залипает».
+addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// Сброс зажатых клавиш при потере фокуса (иначе танк продолжает ехать/стрелять).
+function resetHeldInput() {
+    for (const code of Object.keys(K)) K[code] = false;
+    if (mouse) mouse.down = false;
+}
+addEventListener('blur', resetHeldInput);
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) resetHeldInput();
+});
 
 // Зум колесом
 canvas.addEventListener('wheel', e => {
