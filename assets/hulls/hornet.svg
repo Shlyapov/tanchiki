@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-19 -14 38 28" width="38" height="28">
+  <!-- Гусеницы (Темный металл) -->
+  <rect x="-17" y="-14.3" width="34" height="4.8" rx="2" fill="#2a2a2a" stroke="#111111" stroke-width="1" />
+  <rect x="-17" y="9.5" width="34" height="4.8" rx="2" fill="#2a2a2a" stroke="#111111" stroke-width="1" />
+  <!-- Корпус (Красится) -->
+  <g fill="currentColor" stroke="#1a1a1a" stroke-width="1.5">
+    <path d="M 20.5,-5.04 L 20.5,5.04 L 9.5,12.04 L -14.25,12.04 L -19,8.12 L -19,-8.12 L -14.25,-12.04 L 9.5,-12.04 Z" />
+  </g>
+  <!-- Детали -->
+  <polygon points="17.5,-3.5 17.5,3.5 6.6,6.7 6.6,-6.7" fill="rgba(255,255,255,0.15)" />
+</svg>
