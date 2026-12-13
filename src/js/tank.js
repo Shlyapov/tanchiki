@@ -1,5 +1,5 @@
 import { HULLS, GUNS } from './config.js';
-import { G } from './game.js';
+import { G } from './state.js';
 import { ALLY_NAMES, ENEMY_NAMES, pickRandomName } from './names.js';
 import { drawHull, drawTankUI } from './render/renderHull.js';
 import { drawTurretAndGun } from './render/renderGun.js';

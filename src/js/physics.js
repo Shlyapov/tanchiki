@@ -1,6 +1,6 @@
 import { clamp } from './utils.js';
 import { pointInPolygon, closestPointOnSegment } from './xml-parser.js';
-import { G } from './game.js';
+import { G } from './state.js';
 
 export function toLocalProp(x, y, p) {
     const dx = x - p.x;

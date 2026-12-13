@@ -1,5 +1,5 @@
 import { clamp, rrect } from '../utils.js';
-import { G } from '../game.js';
+import { G } from '../state.js';
 import { ALLY_NAMES, ENEMY_NAMES, pickRandomName } from '../names.js';
 import { getTintedImage } from './assets.js';
 

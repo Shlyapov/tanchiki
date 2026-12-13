@@ -1,12 +1,10 @@
 import { GAME_CONFIG } from './config.js';
 import { clamp, TAU, angleDiff } from './utils.js';
 import { propBlocksPoint, pointOutsideBoundary, hasLOS, toLocalProp, applyProjectileHullImpact, applyGunRecoil } from './physics.js';
-import { G, K, mouse } from './game.js';
+import { G, K, mouse, isFreeForAll } from './state.js';
 import { soundManager } from './audio/soundManager.js';
 
-export function isFreeForAll() {
-    return G.mode === 'dm';
-}
+export { isFreeForAll };
 
 export function isSameTeam(a, b) {
     if (!a || !b) return false;

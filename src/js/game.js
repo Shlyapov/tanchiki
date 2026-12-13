@@ -8,6 +8,12 @@ import { makeTank, drawTank } from './tank.js';
 import { drawMapProp } from './render/renderProp.js';
 import { soundManager, initGameSounds } from './audio/soundManager.js';
 import { getTintedImage } from './render/assets.js';
+import { G, K, mouse, isDmMode } from './state.js';
+import { stepTurretRotation } from './geometry.js';
+
+// Реэкспорт для обратной совместимости, пока модули не переведены на state.js
+// и geometry.js напрямую.
+export { G, K, mouse, isDmMode, stepTurretRotation };
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -21,35 +27,6 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
-
-export const G = {
-    state: 'menu',
-    paintImage: null,
-    map: null,
-    player: null,
-    allies: [],
-    bots: [],
-    bullets: [],
-    beams: [],
-    particles: [],
-    cam: { x: 0, y: 0, zoom: 1, targetZoom: 1 },
-    shake: 0,
-    kills: 0,
-    deaths: 0,
-    botKills: 0,
-    scorePlayer: 0,
-    scoreEnemy: 0,
-    timeLeft: GAME_CONFIG.matchTime,
-    mouseAim: true,
-    mode: 'tdm'
-};
-
-export const K = {};
-export const mouse = { x: innerWidth / 2, y: innerHeight / 2, down: false };
-
-export function isDmMode() {
-    return G.mode === 'dm';
-}
 
 function isFriendlySpawnTeam(team) {
     return team === 'player' || team === 'ally';
@@ -727,38 +704,6 @@ function traceBoundaryPath(c, poly) {
         c.lineTo(poly[i].x, poly[i].y);
     }
     c.closePath();
-}
-
-export function stepTurretRotation(t, desiredAngle, maxSpeed, dt, accelRate = 12, deadzone = 0.01) {
-    if (!t) return;
-    if (typeof t.turretTurnVel !== 'number') t.turretTurnVel = 0;
-
-    let delta = (desiredAngle - t.turretAngle) % TAU;
-    if (delta > Math.PI) delta -= TAU;
-    if (delta < -Math.PI) delta += TAU;
-
-    if (Math.abs(delta) <= deadzone && Math.abs(t.turretTurnVel) < 0.05) {
-        t.turretTurnVel = 0;
-        return;
-    }
-
-    const absDelta = Math.abs(delta);
-    const dir = Math.sign(delta);
-
-    const stopSpeed = Math.sqrt(Math.max(0, 2 * accelRate * 0.65 * Math.max(0, absDelta - deadzone)));
-    const targetVel = dir * Math.min(maxSpeed, stopSpeed);
-
-    const maxVelDelta = accelRate * dt;
-    const velDiff = targetVel - t.turretTurnVel;
-    t.turretTurnVel += clamp(velDiff, -maxVelDelta, maxVelDelta);
-
-    let step = t.turretTurnVel * dt;
-    if (Math.abs(step) > absDelta && Math.abs(t.turretTurnVel) <= maxSpeed * 0.45) {
-        step = delta;
-        t.turretTurnVel *= Math.exp(-10 * dt);
-    }
-
-    t.turretAngle += step;
 }
 
 export function render() {

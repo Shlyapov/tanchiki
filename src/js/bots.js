@@ -2,13 +2,8 @@ import { clamp, angleDiff } from './utils.js';
 import { pointInPolygon } from './xml-parser.js';
 import { toLocalProp, toWorldOffset, propBlocksPoint, inWater, hasLOS, clampToMap } from './physics.js';
 import { isSameTeam, hasMapLineOfSight, fire } from './combat.js';
-import { G, stepTurretRotation } from './game.js';
-
-function normAngle(a) {
-    while (a > Math.PI) a -= Math.PI * 2;
-    while (a < -Math.PI) a += Math.PI * 2;
-    return a;
-}
+import { G } from './state.js';
+import { normAngle, stepTurretRotation } from './geometry.js';
 
 const NAV_GRID = {
     key: '',
