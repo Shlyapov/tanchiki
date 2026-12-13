@@ -3,7 +3,7 @@ import { clamp } from '../../utils.js';
 import { G } from '../../state.js';
 import { soundManager } from '../../audio/soundManager.js';
 
-function getWorldVolumeScale(x, y, maxDist = 2400, minScale = 0.003) {
+export function getWorldVolumeScale(x, y, maxDist = 2400, minScale = 0.003) {
     if (typeof x !== 'number' || typeof y !== 'number') return 0.25;
 
     let refX = null;
@@ -36,13 +36,13 @@ function getWorldVolumeScale(x, y, maxDist = 2400, minScale = 0.003) {
     return Math.max(minScale * zoomFactor, nearMaxVol * falloff);
 }
 
-function playWorldSound(soundId, x, y, maxDist = 1250, rate = undefined) {
+export function playWorldSound(soundId, x, y, maxDist = 1250, rate = undefined) {
     const vol = getWorldVolumeScale(x, y, maxDist);
     if (vol <= 0) return;
     soundManager.play(soundId, { volumeScale: vol, rate });
 }
 
-function getShotSoundId(gunId, gun) {
+export function getShotSoundId(gunId, gun) {
     const id = gunId || (gun && gun.id) || 'default';
     switch (id) {
         case 'smokey': return 'smokey_shot';
@@ -55,7 +55,7 @@ function getShotSoundId(gunId, gun) {
     }
 }
 
-function getHitSoundId(gunId, gun) {
+export function getHitSoundId(gunId, gun) {
     const id = gunId || (gun && gun.id) || '';
     if (id === 'thunder') return 'thunder_hit';
     if (id === 'smokey') return 'smokey_hit';
