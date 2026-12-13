@@ -59,6 +59,9 @@ export function damageTank(t, amount, attacker = null) {
             G.deaths = (G.deaths || 0) + 1;
         } else if (attacker === G.player) {
             G.kills = (G.kills || 0) + 1;
+        } else if (attacker) {
+            // Фраги ботов: нужны для условия победы и итогов в DM.
+            G.botKills = (G.botKills || 0) + 1;
         }
 
         // КОМАНДНЫЙ СЧЕТ ИГРЫ (Для TDM и DM)
