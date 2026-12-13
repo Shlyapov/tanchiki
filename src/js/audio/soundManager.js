@@ -188,12 +188,15 @@ export function initGameSounds() {
     // Рельса и прочие пушки на всякий случай
     soundManager.register('railgun_shot', [AUDIO_PATH + 'railgun.mp3'], { cooldownMs: 90 });
     soundManager.register('hammer_shot', [AUDIO_PATH + 'hammer_shot.mp3'], { cooldownMs: 75 });
-    soundManager.register('default_shot', [AUDIO_PATH + 'default_shot.mp3'], { cooldownMs: 60 });
-    soundManager.register('default_hit', [AUDIO_PATH + 'default_hit.mp3'], { cooldownMs: 45 });
+    soundManager.register('default_shot', [AUDIO_PATH + 'smoky_shot.mp3'], { cooldownMs: 60 });
+    soundManager.register('default_hit', [AUDIO_PATH + 'smoky_hit.mp3'], { cooldownMs: 45 });
 
     // Взрыв танка (и разрушение пропа)
     soundManager.register('tank_explode', [AUDIO_PATH + 'tank_explosion.mp3'], { cooldownMs: 80 });
-    soundManager.register('prop_explode', [AUDIO_PATH + 'prop_explode.mp3'], { cooldownMs: 60 });
+    soundManager.register('prop_explode', [AUDIO_PATH + 'mine_explosion.mp3'], { cooldownMs: 60 });
+
+    // Клик по кнопкам интерфейса
+    soundManager.register('ui_click', [AUDIO_PATH + 'ui_click.mp3'], { cooldownMs: 60 });
 
     // Езда: сначала стартовый звук, затем зацикленная версия
     soundManager.register('engine_accelerate', [AUDIO_PATH + 'engine_accelerate.mp3'], { loop: false, cooldownMs: 0 });
