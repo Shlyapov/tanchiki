@@ -2,7 +2,7 @@
 import { G, K, mouse, isFreeForAll } from '../../state.js';
 import { clamp } from '../../utils.js';
 import { soundManager } from '../../audio/soundManager.js';
-import { applyGunRecoil } from '../../physics.js';
+import { applyGunRecoil, propBlocksPoint } from '../../physics.js';
 import { canDamageTank } from './team.js';
 import { lineIntersectsSegmentProps } from './los.js';
 import { damageTank } from './damage.js';
@@ -222,10 +222,22 @@ export function fireRailgunBeam(t) {
     const my = ty + sinA * muzzleDist;
 
     const props = (G.map && Array.isArray(G.map.props)) ? G.map.props : [];
+    // Луч останавливается на первом препятствии, которое блокирует снаряды.
     for (let d = 12; d <= g.range; d += 8) {
-        const px = mx + cosA * d; // <--- ТЕПЕРЬ ОТ MX
-        const py = my + sinA * d; // <--- ТЕПЕРЬ ОТ MY
-        // ...
+        const px = mx + cosA * d;
+        const py = my + sinA * d;
+        let blocked = false;
+        for (const p of props) {
+            if (!p || !p.blocksBullets || p.isBorder) continue;
+            if (propBlocksPoint(px, py, p)) {
+                blocked = true;
+                break;
+            }
+        }
+        if (blocked) {
+            endDist = d;
+            break;
+        }
     }
 
     const targetX = mx + cosA * endDist; // <--- ТЕПЕРЬ ОТ MX
