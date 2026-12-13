@@ -151,6 +151,12 @@ export function respawnTank(t, extraReserved = null) {
     stopTankStreamLoops(t);
     const sp = resolveSpawnPoint(t.team, G.mode, null, t.r || 24, extraReserved, t);
     const fresh = makeTank(sp.x, sp.y, t.team, t.hullId, t.gunId);
+    // Временные поля ИИ/физики/оружия (путь, цели, отдача) не входят в makeTank —
+    // без очистки бот после респавна едет по старому маршруту.
+    for (const key of Object.keys(t)) {
+        if (key.startsWith('_')) delete t[key];
+    }
+    t.hullTurnVel = 0;
     Object.assign(t, fresh);
     t.spawnTimer = 1.2;
     t.respawnTimer = 0;
