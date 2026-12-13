@@ -2,6 +2,7 @@ import { G, isDmMode, mouse } from '../state.js';
 import { clamp, TAU } from '../utils.js';
 import { propBlocksPoint, pointOutsideBoundary, pointInProp } from '../physics.js';
 import { screenToWorld } from '../core/camera.js';
+import { normAngle } from '../geometry.js';
 
 // Мировая точка прицеливания: курсор мыши (если включён) или точка перед башней.
 export function getAimWorldPos() {
@@ -38,13 +39,6 @@ export function getAimWorldPos() {
     }
 
     return { x: tx + cos * range, y: ty + sin * range };
-}
-
-function normalizeAngleDiff(a, b) {
-    let d = (a - b) % TAU;
-    if (d > Math.PI) d -= TAU;
-    if (d < -Math.PI) d += TAU;
-    return Math.abs(d);
 }
 
 function getRicochetShellRadius(player) {
@@ -184,7 +178,7 @@ export function drawAimIndicator(c, dt = 1 / 60) {
         ? Math.atan2(aim.y - ty, aim.x - tx)
         : p.turretAngle;
 
-    const angleError = normalizeAngleDiff(desiredAngle, p.turretAngle);
+    const angleError = Math.abs(normAngle(desiredAngle - p.turretAngle));
     const maxSpreadAngle = 0.65;
     const alignment = clamp(1 - angleError / maxSpreadAngle, 0, 1);
     const isAligned = angleError <= 0.06;

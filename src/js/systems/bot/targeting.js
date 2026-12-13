@@ -140,10 +140,6 @@ export function findPriorityEnemyTarget(b, role = 'mid') {
     return bestEnemy;
 }
 
-export function isCloseRangeGun(gun) {
-    return getBotRangeRole(gun) === 'short';
-}
-
 export function pickRoamGoal(b, role = 'mid') {
     const grid = ensureNavGrid(b.r || 24);
     if (!grid) return { x: (G.map?.w || 2000) * 0.5, y: (G.map?.h || 1500) * 0.5 };

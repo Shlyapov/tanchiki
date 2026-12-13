@@ -8,17 +8,6 @@ function getHudScale() {
     return clamp(Math.pow(1 / z, 0.75), 0.65, 1.75);
 }
 
-export function drawPaintFill(c, x, y, w, h, paintImg, tintAlpha = 0.14) {
-    if (!paintImg) return false;
-    c.save(); c.clip();
-    c.drawImage(paintImg, x, y, w, h);
-    if (tintAlpha > 0) {
-        c.fillStyle = `rgba(10, 16, 13, ${tintAlpha})`;
-        c.fillRect(x, y, w, h);
-    }
-    c.restore(); return true;
-}
-
 export function drawTankReloadBar(c, t, by) {
     if (!t || !t.alive || t.dead || t !== G.player || !t.gun) return;
     const g = t.gun;

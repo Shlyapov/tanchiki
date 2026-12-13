@@ -1,30 +1,5 @@
 import { G, isDmMode } from '../state.js';
 
-function setHudStatValue(ids, labelText, valueStr) {
-    for (const id of ids) {
-        const el = document.getElementById(id);
-        if (el) {
-            el.textContent = valueStr;
-            return;
-        }
-    }
-    const hud = document.getElementById('hud');
-    if (!hud) return;
-    const nodes = hud.querySelectorAll('div, span, p, td, strong, b');
-    for (const el of nodes) {
-        if (el.children.length === 0 && el.textContent) {
-            const clean = el.textContent.trim().toUpperCase().replace('Ё', 'Е');
-            if (clean === labelText) {
-                const next = el.nextElementSibling;
-                if (next) {
-                    next.textContent = valueStr;
-                    return;
-                }
-            }
-        }
-    }
-}
-
 export function updateHUD() {
     const p = G.player;
     if (!p) return;

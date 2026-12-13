@@ -1,6 +1,5 @@
 import { HULLS, GUNS } from './config.js';
 import { MAPS_MANIFEST } from './maps.js';
-import { TAU } from './utils.js';
 import { drawTurretAndGun } from './render/renderGun.js';
 import { G } from './state.js';
 import { SVGs, clearPaintCache } from './render/assets.js'; // Импортируем текст SVG

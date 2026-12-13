@@ -4,7 +4,7 @@
 export { isFreeForAll } from './state.js';
 
 export { isSameTeam, canDamageTank, canSplashDamageTank } from './systems/combat/team.js';
-export { lineIntersectsProp, lineIntersectsSegmentProps, hasMapLineOfSight, getAimedEnemyTarget } from './systems/combat/los.js';
+export { lineIntersectsProp, lineIntersectsSegmentProps, hasMapLineOfSight } from './systems/combat/los.js';
 export { spawnSolidCircle, spawnFadeCircle, spawnPenetrationSparks, spawnHealPlus, spawnTurretHitParticles, explode, updateParticles } from './systems/combat/particles.js';
 export { healTank, damageTank, damageProp, splashDamage, updateTankStatuses } from './systems/combat/damage.js';
 export { stopTankStreamLoops } from './systems/combat/streams.js';

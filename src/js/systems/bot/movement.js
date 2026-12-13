@@ -367,17 +367,3 @@ export function updateBot(b, dt) {
 
     clampToMap(b);
 }
-
-export function moveTowards(b, tx, ty, dt) {
-    const dx = tx - b.x;
-    const dy = ty - b.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist > 10) {
-        const targetAngle = Math.atan2(dy, dx);
-        const turnRate = (b.hull && b.hull.turnRate) ? b.hull.turnRate : 1.8;
-        const delta = normAngle(targetAngle - b.angle);
-        b.angle = normAngle(b.angle + clamp(delta, -turnRate * 2.2 * dt, turnRate * 2.2 * dt));
-        b.x += Math.cos(b.angle) * b.hull.speed * 0.6 * dt;
-        b.y += Math.sin(b.angle) * b.hull.speed * 0.6 * dt;
-    }
-}

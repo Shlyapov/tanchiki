@@ -7,14 +7,6 @@ export function normAngle(a) {
     return a;
 }
 
-// Точка вращения башни (пивот) в мировых координатах.
-// turretOffsetX сдвигает центр башни вдоль корпуса.
-export function getTurretPivot(t) {
-    if (!t) return { x: 0, y: 0 };
-    const offX = (t.hull && t.hull.turretOffsetX) || 0;
-    return { x: t.x + Math.cos(t.angle) * offX, y: t.y + Math.sin(t.angle) * offX };
-}
-
 // Плавное вращение башни с ускорением/торможением.
 export function stepTurretRotation(t, desiredAngle, maxSpeed, dt, accelRate = 12, deadzone = 0.01) {
     if (!t) return;
