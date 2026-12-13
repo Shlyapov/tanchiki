@@ -1,6 +1,6 @@
 import { GAME_CONFIG } from './config.js';
 import { clamp, TAU, angleDiff } from './utils.js';
-import { propBlocksPoint, pointOutsideBoundary, hasLOS, toLocalProp, toWorldOffset, applyProjectileHullImpact, applyGunRecoil } from './physics.js';
+import { propBlocksPoint, pointOutsideBoundary, hasLOS, toLocalProp, applyProjectileHullImpact, applyGunRecoil } from './physics.js';
 import { G, K, mouse } from './game.js';
 import { soundManager } from './audio/soundManager.js';
 
@@ -417,6 +417,7 @@ export function updateIsida(t, dt) {
         t._isidaLockedTarget = null;
         t._isidaLockedKind = null;
         t._isidaIdleOrb = null;
+        t._isidaVisual = null; // <--- ДОБАВИТЬ ЭТО
         soundManager.stopLoop(loopKey);
         if (t === G.player) soundManager.stopLoop('isida_loop');
         return;
@@ -445,6 +446,7 @@ export function updateIsida(t, dt) {
 
     if (!found) {
         t._isidaIdleOrb = { x: mx, y: my, r: 4.2 };
+        t._isidaVisual = null;
         return;
     }
 
@@ -465,24 +467,29 @@ export function updateIsida(t, dt) {
         healTank(t, leechAmt, true);
     }
 
-    const maxBeamLen = g.range || 180;
     const dx = target.x - mx;
     const dy = target.y - my;
     const dist = Math.hypot(dx, dy);
-    const clampedLen = Math.min(dist, maxBeamLen);
-    const endX = dist > 0.001 ? mx + (dx / dist) * clampedLen : target.x;
-    const endY = dist > 0.001 ? my + (dy / dist) * clampedLen : target.y;
+
+    // Вычисляем конечную точку с привязкой к краю танка
+    const maxBeamLen = g.range || 180;
+    const targetR = target.r || 24;
+    const dirX = dist > 0 ? dx / dist : 1;
+    const dirY = dist > 0 ? dy / dist : 0;
+    
+    // Сдвигаем точку к центру танка на его радиус (0.8 для небольшого нахлеста)
+    const clampedDist = Math.min(dist, maxBeamLen + targetR);
+    const endX = mx + dirX * clampedDist;
+    const endY = my + dirY * clampedDist;
+
+    const beamColor = isHeal ? '#7cf59b' : '#ff4d4d';
+
+    t._isidaVisual = { startX: mx, startY: my, endX, endY, color: beamColor };
 
     G.beams.push({
-        x1: mx,
-        y1: my,
-        x2: endX,
-        y2: endY,
-        life: 0.01,
-        maxLife: 0.04,
-        color: isHeal ? '#7cf59b' : '#ff4d4d',
-        isIsida: true,
-        kind: found.kind
+        x1: mx, y1: my, x2: endX, y2: endY,
+        life: 0.01, maxLife: 0.04,
+        color: beamColor, isIsida: true, kind: found.kind
     });
 }
 
@@ -491,6 +498,7 @@ export function stopTankStreamLoops(t) {
     if (t._uid) {
         soundManager.stopLoop(`freeze_loop_${t._uid}`);
         soundManager.stopLoop(`flame_loop_${t._uid}`);
+        soundManager.stopLoop(`isida_loop_${t._uid}`);
     }
     if (t === G.player) {
         soundManager.stopLoop('freeze_loop');
@@ -510,6 +518,7 @@ export function updateTankWeapons(t, dt) {
             t._isidaLockedTarget = null;
             t._isidaLockedKind = null;
             t._isidaIdleOrb = null;
+            t._isidaVisual = null;
         }
         return;
     }
@@ -566,8 +575,13 @@ export function updateTankWeapons(t, dt) {
     if (t.isCharging) {
         t.chargeTime = Math.min(t.chargeDuration || 0.45, (t.chargeTime || 0) + dt);
         if (Math.random() < 0.7) {
-            const mx = t.x + Math.cos(t.turretAngle) * (t.hull.turretR * 1.1 + g.barrel.len);
-            const my = t.y + Math.sin(t.turretAngle) * (t.hull.turretR * 1.1 + g.barrel.len);
+            // ДОБАВЛЯЕМ РАСЧЕТ ЦЕНТРА БАШНИ
+            const offX = t.hull.turretOffsetX || 0;
+            const tx = t.x + Math.cos(t.angle) * offX;
+            const ty = t.y + Math.sin(t.angle) * offX;
+
+            const mx = tx + Math.cos(t.turretAngle) * (t.hull.turretR * 1.1 + g.barrel.len);
+            const my = ty + Math.sin(t.turretAngle) * (t.hull.turretR * 1.1 + g.barrel.len);
             G.particles.push({
                 x: mx + (Math.random() - 0.5) * 1,
                 y: my + (Math.random() - 0.5) * 1,
@@ -648,11 +662,19 @@ export function fire(t) {
     }
 
     const pellets = g.pellets || 1;
-    const mx = t.x + Math.cos(t.turretAngle) * (t.hull.turretR * 0.4 + g.barrel.len);
-    const my = t.y + Math.sin(t.turretAngle) * (t.hull.turretR * 0.4 + g.barrel.len);
-    const baseSpeed = g.speed || 500;
-    const maxRange = g.range || 500;
+    
+    // ДОБАВЛЯЕМ РАСЧЕТ ЦЕНТРА БАШНИ
+    const offX = t.hull.turretOffsetX || 0;
+    const tx = t.x + Math.cos(t.angle) * offX;
+    const ty = t.y + Math.sin(t.angle) * offX;
 
+    const mx = tx + Math.cos(t.turretAngle) * (t.hull.turretR * 0.4 + g.barrel.len);
+    const my = ty + Math.sin(t.turretAngle) * (t.hull.turretR * 0.4 + g.barrel.len);
+    const baseSpeed = g.speed || 500;
+    
+    // ДОБАВЬ ВОТ ЭТУ СТРОКУ:
+    const maxRange = g.range || 500; 
+    
     for (let i = 0; i < pellets; i++) {
         const a = t.turretAngle + (Math.random() - 0.5) * 2 * (g.spread || 0);
         const spd = pellets > 1 ? baseSpeed * (0.9 + Math.random() * 0.2) : baseSpeed;
@@ -685,10 +707,15 @@ export function fireRailgunBeam(t) {
     const cosA = Math.cos(t.turretAngle);
     const sinA = Math.sin(t.turretAngle);
 
+    // ДОБАВЛЯЕМ РАСЧЕТ ЦЕНТРА БАШНИ
+    const offX = t.hull.turretOffsetX || 0;
+    const tx = t.x + Math.cos(t.angle) * offX;
+    const ty = t.y + Math.sin(t.angle) * offX;
+
     const props = (G.map && Array.isArray(G.map.props)) ? G.map.props : [];
     for (let d = 12; d <= g.range; d += 8) {
-        const px = t.x + cosA * d;
-        const py = t.y + sinA * d;
+        const px = tx + cosA * d; // <--- tx
+        const py = ty + sinA * d; // <--- ty
 
         if (pointOutsideBoundary(px, py, G.map)) {
             endDist = d;
@@ -712,9 +739,9 @@ export function fireRailgunBeam(t) {
         }
     }
 
-    const targetX = t.x + cosA * endDist;
-    const targetY = t.y + sinA * endDist;
-    G.beams.push({ x1: t.x, y1: t.y, x2: targetX, y2: targetY, life: 0.16, color: g.color });
+    const targetX = tx + cosA * endDist; // <--- tx
+    const targetY = ty + sinA * endDist; // <--- ty
+    G.beams.push({ x1: tx, y1: ty, x2: targetX, y2: targetY, life: 0.16, color: g.color }); // <--- tx, ty
 
     if (g.recoil > 0) {
         const force = g.recoil * 10.0;
@@ -728,12 +755,12 @@ export function fireRailgunBeam(t) {
     const hits = [];
     for (const target of targets) {
         if (!canDamageTank(t, target)) continue;
-        const dx = target.x - t.x,
-            dy = target.y - t.y;
+        const dx = target.x - tx, // <--- tx
+            dy = target.y - ty;   // <--- ty
         const dot = dx * cosA + dy * sinA;
         if (dot > 0 && dot <= endDist + target.r) {
             const perp = Math.abs(-dx * sinA + dy * cosA);
-            if (perp < target.r + 5 && !lineIntersectsSegmentProps(t.x, t.y, target.x, target.y, props)) {
+            if (perp < target.r + 5 && !lineIntersectsSegmentProps(tx, ty, target.x, target.y, props)) { // <--- tx, ty
                 hits.push({ target, dot });
             }
         }

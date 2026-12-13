@@ -657,14 +657,14 @@ export function updateBot(b, dt) {
     const goalPos = goalObj ? { x: goalObj.x, y: goalObj.y } : b._roamGoal;
 
     b._repathTimer = Math.max(0, b._repathTimer - dt);
-    const targetMoved = b._lastGoalPos
-        ? Math.hypot(goalPos.x - b._lastGoalPos.x, goalPos.y - b._lastGoalPos.y) > 200
+     const targetMoved = b._lastGoalPos
+        ? Math.hypot(goalPos.x - b._lastGoalPos.x, goalPos.y - b._lastGoalPos.y) > 300
         : true;
 
     if (!b._path || b._path.length === 0 || b._repathTimer <= 0 || targetMoved) {
         b._path = findAStarPath(b, goalPos.x, goalPos.y);
         b._lastGoalPos = { x: goalPos.x, y: goalPos.y };
-        b._repathTimer = 0.6;
+        b._repathTimer = 1.5;
     }
 
     while (b._path && b._path.length > 1) {

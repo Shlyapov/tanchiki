@@ -14,7 +14,7 @@
     font-variant-numeric: tabular-nums;
 }
 
-.hud-top {
+.hud-top, .hud-personal {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
@@ -27,10 +27,6 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-}
-
-.hud-stat:last-child {
-    align-items: flex-end;
 }
 
 .hud-label {
@@ -51,55 +47,15 @@
     color: var(--warn);
 }
 
-.hud-meters {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-}
-
-.meter-row {
+.hud-bottom {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.9px;
-    color: var(--fg-dim);
-}
-
-.bar {
-    height: 8px;
-    margin-bottom: 6px;
-    background: rgba(5, 9, 7, 0.9);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 999px;
-    overflow: hidden;
-}
-
-.bar.reload-bar {
-    height: 6px;
-    margin-bottom: 2px;
-}
-
-.bar > div {
-    height: 100%;
-    width: 100%;
-    border-radius: inherit;
-    transition: width 0.07s linear;
-}
-
-#hpFill {
-    background: linear-gradient(90deg, #359649, #86eb96);
-}
-
-#rlFill {
-    background: linear-gradient(90deg, #c69224, var(--warn));
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 #hud .gun {
-    margin-top: 10px;
-    padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, 0.07);
     font-family: 'Chakra Petch', sans-serif;
     font-size: 12px;
     font-weight: 600;
@@ -107,8 +63,10 @@
     color: var(--accent);
 }
 
-.hud-sub {
-    margin-top: 3px;
-    font-size: 11px;
-    color: var(--fg-dim);
+.fps-counter {
+    font-family: monospace;
+    font-size: 12px;
+    font-weight: bold;
+    color: #00ff00;
+    opacity: 0.8;
 }

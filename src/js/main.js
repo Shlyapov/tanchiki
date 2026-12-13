@@ -4,6 +4,13 @@ import { buildMenu, selectedHull, selectedGun } from './menu.js';
 import { G, startGame } from './game.js';
 import { soundManager } from './audio/soundManager.js';
 
+import { loadAllAssets } from './render/assets.js';
+
+// Ждем загрузки картинок, и только потом строим меню и запускаем игру
+loadAllAssets().then(() => {
+    buildMenu();
+});
+
 buildMenu();
 
 const mouseAimToggle = document.getElementById('mouseAimToggle');

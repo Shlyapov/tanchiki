@@ -1,50 +1,51 @@
 import { HULLS, GUNS } from './config.js';
 import { MAPS_MANIFEST } from './maps.js';
 import { TAU } from './utils.js';
-import { drawTracksAssembly, traceHullShape, drawHullDetails, drawTurretAndGun } from './tank.js';
+import { drawTurretAndGun } from './render/renderGun.js';
+import { G } from './game.js';
+import { SVGs, clearPaintCache } from './render/assets.js'; // Импортируем текст SVG
 
 export let selectedHull = 'hunter';
 export let selectedGun = 'smokey';
 export let paintImage = null;
 
-export function setSelectedHull(hullId) {
-    selectedHull = hullId;
-}
-
-export function setSelectedGun(gunId) {
-    selectedGun = gunId;
-}
+export function setSelectedHull(hullId) { selectedHull = hullId; }
+export function setSelectedGun(gunId) { selectedGun = gunId; }
 
 export function drawHullPreview(cvs, hullId) {
     const c = cvs.getContext('2d');
     c.clearRect(0, 0, cvs.width, cvs.height);
-    const hull = HULLS[hullId],
-        pal = hull.pal;
-
-    c.save();
-    c.translate(cvs.width / 2, cvs.height / 2);
-
-    if (typeof drawTracksAssembly === 'function' && typeof traceHullShape === 'function') {
-        drawTracksAssembly(c, hull, pal, hullId);
-        traceHullShape(c, hull, hullId);
-        c.fillStyle = pal.body;
-        c.fill();
-        if (typeof drawHullDetails === 'function') {
-            drawHullDetails(c, hull, pal, hullId);
-        }
-        traceHullShape(c, hull, hullId);
-        c.strokeStyle = pal.edge;
-        c.lineWidth = 2;
-        c.stroke();
+    
+    const baseHull = HULLS[hullId];
+    const hull = { ...baseHull };
+    
+    const dims = SVGs[`hull_${hullId}_dims`];
+    if (dims) {
+        hull.h = Math.round(hull.w * (dims.h / dims.w));
     }
+    
+    const pal = hull.pal;
+    const svgHull = SVGs[`hull_${hullId}`];
+    
+    if (svgHull) {
+        const coloredHull = svgHull.replace(/currentColor/g, pal.body);
+        const blob = new Blob([coloredHull], { type: 'image/svg+xml' });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        
+        img.onload = () => {
+            const scale = 1.6; 
+            const drawW = hull.w * scale;
+            const drawH = hull.h * scale;
+            const cx = cvs.width / 2;
+            const cy = cvs.height / 2;
 
-    if (typeof drawTurretAndGun === 'function') {
-        c.save();
-        c.translate(hull.turretOffsetX || 0, 0);
-        drawTurretAndGun(c, 'smokey', GUNS.smokey, pal, hull.turretR, false);
-        c.restore();
+            c.drawImage(img, cx - drawW / 2, cy - drawH / 2, drawW, drawH);
+            URL.revokeObjectURL(url);
+
+        };
+        img.src = url;
     }
-    c.restore();
 }
 
 export function drawGunPreview(cvs, gunId) {
@@ -55,27 +56,59 @@ export function drawGunPreview(cvs, gunId) {
         body: '#4f6f8f',
         light: '#7aa3c9',
         edge: '#2a3c4e',
-        turret: '#41607c',
+        turret: '#557aa3', 
         gunDark: '#232826',
         gunLight: '#5e6b65'
     };
 
-    c.save();
-    c.translate(cvs.width / 2 - 8, cvs.height / 2);
+    const svgText = SVGs[`gun_${gunId}`];
+    const dims = SVGs[`gun_${gunId}_dims`];
+    
+    if (svgText) {
+        const coloredSvg = svgText.replace(/currentColor/g, pal.turret);
+        const blob = new Blob([coloredSvg], { type: 'image/svg+xml' });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        
+        img.onload = () => {
+            // Центр холста в меню (сдвигаем чуть влево, чтобы длинные стволы помещались)
+            const cx = cvs.width / 2 - 15; 
+            const cy = cvs.height / 2;
+            
+            // Коэффициент масштабирования для меню
+            const scale = 2; 
+            const drawW = gun.w * scale;
+            const drawH = gun.h * scale;
 
-    if (typeof drawTurretAndGun === 'function') {
-        drawTurretAndGun(c, gunId, gun, pal, 13, false);
-    }
+            c.save();
+            c.translate(cx, cy);
+            
+            // Рисуем так же, как в игре — с учетом смещения viewBox
+            if (dims) {
+                const scaleX = drawW / dims.w;
+                const scaleY = drawH / dims.h;
+                const dx = dims.x * scaleX;
+                const dy = dims.y * scaleY;
+                
+                c.drawImage(img, dx, dy, drawW, drawH);
+            } else {
+                c.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+            }
+            
+            c.restore();
+            URL.revokeObjectURL(url);
 
-    if (!gun.isIsida && !gun.isHitscan) {
-        c.shadowBlur = 10;
-        c.shadowColor = gun.color;
-        c.fillStyle = gun.color;
-        c.beginPath();
-        c.arc(gun.barrel.len * 0.72 + 12, 0, gun.shellR, 0, TAU);
-        c.fill();
+        };
+        img.src = url;
+    } else {
+        // Фоллбек, если SVG не загрузился
+        c.save();
+        c.translate(cvs.width / 2, cvs.height / 2);
+        if (typeof drawTurretAndGun === 'function') {
+            drawTurretAndGun(c, gunId, gun, pal, 13, false);
+        }
+        c.restore();
     }
-    c.restore();
 }
 
 export function buildMenu() {
@@ -156,14 +189,13 @@ export function buildMenu() {
     }
 }
 
-import { setPaintImage } from './tank.js';
-
 const paintUploadEl = document.getElementById('paintUpload');
 if (paintUploadEl) {
     paintUploadEl.addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) {
-            setPaintImage(null);
+            G.paintImage = null;
+            clearPaintCache();
             return;
         }
 
@@ -171,15 +203,18 @@ if (paintUploadEl) {
         reader.onload = (event) => {
             const img = new Image();
             img.onload = () => {
-                setPaintImage(img);
+                G.paintImage = img;
+                clearPaintCache(); // Очищаем кэш игры, чтобы применилась новая краска
             };
             img.onerror = () => {
-                setPaintImage(null);
+                G.paintImage = null;
+                clearPaintCache();
             };
             img.src = event.target.result;
         };
         reader.onerror = () => {
-            setPaintImage(null);
+            G.paintImage = null;
+            clearPaintCache();
         };
         reader.readAsDataURL(file);
     });

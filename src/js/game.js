@@ -1,14 +1,17 @@
 import { GAME_CONFIG, HULLS, GUNS } from './config.js';
 import { clamp, TAU, angleLerp } from './utils.js';
 import { parseMap } from './xml-parser.js';
-import { pointInProp, inWater, hasLOS, resolveProps, clampToMap, applyTankDriveAndGrip, resolveTankHullProps, propBlocksPoint, pointOutsideBoundary } from './physics.js';
+import { pointInProp, hasLOS, clampToMap, applyTankDriveAndGrip, resolveTankHullProps, propBlocksPoint, pointOutsideBoundary } from './physics.js';
 import { fire, updateTankWeapons, updateBullets, updateBeams, updateParticles, stopTankStreamLoops } from './combat.js';
 import { isPointBlockedForBot, updateBot } from './bots.js';
 import { makeTank, drawTank } from './tank.js';
+import { drawMapProp } from './render/renderProp.js';
 import { soundManager, initGameSounds } from './audio/soundManager.js';
+import { getTintedImage } from './render/assets.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+let mapBgCanvas = null;
 let W = 0,
     H = 0;
 
@@ -21,6 +24,7 @@ resize();
 
 export const G = {
     state: 'menu',
+    paintImage: null,
     map: null,
     player: null,
     allies: [],
@@ -166,6 +170,11 @@ export function getAimWorldPos() {
         return screenToWorld(mouse.x, mouse.y);
     }
 
+    // ДОБАВЛЯЕМ РАСЧЕТ ЦЕНТРА БАШНИ
+    const offX = p.hull.turretOffsetX || 0;
+    const tx = p.x + Math.cos(p.angle) * offX;
+    const ty = p.y + Math.sin(p.angle) * offX;
+
     const range = p.gun.range || 700;
     const step = 16;
     const steps = Math.ceil(range / step);
@@ -173,8 +182,8 @@ export function getAimWorldPos() {
     const sin = Math.sin(p.turretAngle);
 
     for (let i = 1; i <= steps; i++) {
-        const wx = p.x + cos * (i * step);
-        const wy = p.y + sin * (i * step);
+        const wx = tx + cos * (i * step); // <--- Меняем p.x на tx
+        const wy = ty + sin * (i * step); // <--- Меняем p.y на ty
 
         if (wx < 0 || wy < 0 || wx > G.map.w || wy > G.map.h) {
             return { x: clamp(wx, 0, G.map.w), y: clamp(wy, 0, G.map.h) };
@@ -186,7 +195,7 @@ export function getAimWorldPos() {
         }
     }
 
-    return { x: p.x + cos * range, y: p.y + sin * range };
+    return { x: tx + cos * range, y: ty + sin * range }; // <--- И тут
 }
 
 function resolveSpawnPoint(team, mode, fallbackSpawn = null, tankRadius = 24, reservedSpawns = null, ignoreTank = null) {
@@ -281,55 +290,30 @@ export function updateHUD() {
     const p = G.player;
     if (!p) return;
 
-    const hp = clamp(p.hp / p.maxHp, 0, 1);
-    const hpFill = document.getElementById('hpFill');
-    if (hpFill) hpFill.style.width = (hp * 100) + '%';
-
-    const hpTxt = document.getElementById('hpTxt');
-    if (hpTxt) {
-        hpTxt.textContent = p.alive ? (Math.max(0, Math.ceil(p.hp)) + ' / ' + p.maxHp) : 'РЕСПАВН...';
-    }
-
-    const rl = p.gun && p.gun.isIsida
-        ? 1
-        : (p.isCharging && p.chargeDuration
-            ? 1 - clamp((p.chargeTime || 0) / p.chargeDuration, 0, 1)
-            : 1 - clamp((p.cooldown || 0) / (p.gun.reload || 1), 0, 1));
-
-    const rlFill = document.getElementById('rlFill');
-    if (rlFill) rlFill.style.width = (rl * 100) + '%';
-
     const sec = Math.max(0, Math.ceil(G.timeLeft || 0));
     const mm = String(Math.floor(sec / 60)).padStart(2, '0');
     const ss = String(sec % 60).padStart(2, '0');
+    
+    const timeTxt = document.getElementById('timeTxt');
+    if (timeTxt) timeTxt.textContent = `${mm}:${ss}`;
 
-    if (isDmMode()) {
-        const k = G.kills || 0;
-        const d = G.deaths || 0;
-        setHudStatValue(['scoreTxt', 'scoresTxt'], 'СЧЕТ', `${k} / ${d}`);
-    } else {
-        const myScore = G.scorePlayer || 0;
-        const enScore = G.scoreEnemy || 0;
-        setHudStatValue(['scoreTxt', 'scoresTxt'], 'СЧЕТ', `${myScore} : ${enScore}`);
-    }
-
-    setHudStatValue(['timeTxt', 'timerTxt'], 'ВРЕМЯ', `${mm}:${ss}`);
-
-    const aliveBots = G.bots.filter(b => b.alive && !b.dead).length;
-    const aliveAllies = G.allies.filter(a => a.alive && !a.dead).length;
-    const botTxt = document.getElementById('botTxt');
-    if (botTxt) {
+    const scoreTxt = document.getElementById('scoreTxt');
+    if (scoreTxt) {
         if (isDmMode()) {
-            botTxt.textContent = `целей: ${aliveBots + aliveAllies} · K/D: ${G.kills || 0}/${G.deaths || 0}`;
+            scoreTxt.textContent = `${G.kills || 0} : ${G.deaths || 0}`; // В DM показываем личный счет
         } else {
-            botTxt.textContent = `врагов: ${aliveBots} / союзников: ${aliveAllies} · фрагов: ${G.kills || 0}`;
+            scoreTxt.textContent = `${G.scorePlayer || 0} : ${G.scoreEnemy || 0}`;
         }
     }
 
+    const killsTxt = document.getElementById('killsTxt');
+    if (killsTxt) killsTxt.textContent = G.kills || 0;
+
+    const deathsTxt = document.getElementById('deathsTxt');
+    if (deathsTxt) deathsTxt.textContent = G.deaths || 0;
+
     const gunTxt = document.getElementById('gunTxt');
-    if (gunTxt) {
-        gunTxt.textContent = p.hull.name + ' · ' + p.gun.name;
-    }
+    if (gunTxt) gunTxt.textContent = p.hull.name + ' · ' + p.gun.name;
 }
 
 function updatePlayer(dt) {
@@ -361,7 +345,12 @@ function updatePlayer(dt) {
 
     if (G.mouseAim) {
         const worldMouse = screenToWorld(mouse.x, mouse.y);
-        let desired = Math.atan2(worldMouse.y - p.y, worldMouse.x - p.x);
+        // ДОБАВЛЯЕМ РАСЧЕТ ЦЕНТРА БАШНИ
+        const offX = p.hull.turretOffsetX || 0;
+        const tx = p.x + Math.cos(p.angle) * offX;
+        const ty = p.y + Math.sin(p.angle) * offX;
+        
+        let desired = Math.atan2(worldMouse.y - ty, worldMouse.x - tx); // <--- Меняем p.y на ty
 
         const targetPool = isDmMode()
             ? [...(G.bots || []), ...(G.allies || [])]
@@ -371,13 +360,13 @@ function updatePlayer(dt) {
         let bestCursorDist = 34;
         for (const e of enemies) {
             const dCur = Math.hypot(e.x - worldMouse.x, e.y - worldMouse.y);
-            if (dCur < bestCursorDist && hasLOS(p.x, p.y, e.x, e.y)) {
+            if (dCur < bestCursorDist && hasLOS(tx, ty, e.x, e.y)) { // <--- Меняем p.x на tx
                 bestCursorDist = dCur;
                 bestEnemy = e;
             }
         }
         if (bestEnemy) {
-            const aimAng = Math.atan2(bestEnemy.y - p.y, bestEnemy.x - p.x);
+            const aimAng = Math.atan2(bestEnemy.y - ty, bestEnemy.x - tx); // <--- Меняем p.y на ty
             desired = angleLerp(desired, aimAng, 0.22);
         }
 
@@ -530,33 +519,39 @@ function drawAimIndicator(c, dt = 1 / 60) {
     const p = G.player;
     if (!p || !p.alive || p.dead || p.spawnTimer > 0) return;
 
+    // ДОБАВЛЯЕМ РАСЧЕТ ЦЕНТРА БАШНИ
+    const offX = p.hull.turretOffsetX || 0;
+    const tx = p.x + Math.cos(p.angle) * offX;
+    const ty = p.y + Math.sin(p.angle) * offX;
+
     const aim = getAimWorldPos();
-    const muzzleX = p.x + Math.cos(p.turretAngle) * (p.hull.turretR * 0.4 + p.gun.barrel.len);
-    const muzzleY = p.y + Math.sin(p.turretAngle) * (p.hull.turretR * 0.4 + p.gun.barrel.len);
+    const muzzleX = tx + Math.cos(p.turretAngle) * (p.hull.turretR * 0.4 + p.gun.barrel.len);
+    const muzzleY = ty + Math.sin(p.turretAngle) * (p.hull.turretR * 0.4 + p.gun.barrel.len);
 
     const desiredAngle = G.mouseAim
-        ? Math.atan2(aim.y - p.y, aim.x - p.x)
+        ? Math.atan2(aim.y - ty, aim.x - tx) // <--- Меняем p.y на ty
         : p.turretAngle;
+
 
     const angleError = normalizeAngleDiff(desiredAngle, p.turretAngle);
     const maxSpreadAngle = 0.65;
     const alignment = clamp(1 - angleError / maxSpreadAngle, 0, 1);
     const isAligned = angleError <= 0.06;
 
-    const aimDist = Math.max(40, Math.hypot(aim.x - p.x, aim.y - p.y));
+    const aimDist = Math.max(40, Math.hypot(aim.x - tx, aim.y - ty)); // <--- Меняем p.x на tx
     const turretDirX = Math.cos(p.turretAngle);
     const turretDirY = Math.sin(p.turretAngle);
 
     // Линия блокируется геометрией, но её длина интерполируется плавно
-    const blockedRay = traceRayToObstacle(p.x, p.y, turretDirX, turretDirY, aimDist, 10);
+    const blockedRay = traceRayToObstacle(tx, ty, turretDirX, turretDirY, aimDist, 10);
     if (typeof p._aimLineLen !== 'number') {
         p._aimLineLen = blockedRay.dist;
     }
     const smoothFactor = 1 - Math.exp(-18 * clamp(dt, 0.001, 0.05));
     p._aimLineLen += (blockedRay.dist - p._aimLineLen) * smoothFactor;
 
-    const turretLineX = p.x + turretDirX * p._aimLineLen;
-    const turretLineY = p.y + turretDirY * p._aimLineLen;
+    const turretLineX = tx + turretDirX * p._aimLineLen; // <--- Меняем p.x на tx
+    const turretLineY = ty + turretDirY * p._aimLineLen; // <--- Меняем p.y на ty
 
     const targetPool = isDmMode()
         ? [...(G.bots || []), ...(G.allies || [])]
@@ -729,89 +724,6 @@ function traceBoundaryPath(c, poly) {
     c.closePath();
 }
 
-function drawMapProp(c, p) {
-    if (!p || p.isBorder) return;
-
-    if (p.shape === 'compound' && Array.isArray(p.parts)) {
-        c.save();
-        c.translate(p.x || 0, p.y || 0);
-        c.rotate(p.angle || 0);
-
-        for (const part of p.parts) {
-            const px = part.x || 0;
-            const py = part.y || 0;
-            const pang = part.angle || 0;
-            const baseFill = part.color || p.color || '#4a4f57';
-
-            c.save();
-            c.translate(px, py);
-            c.rotate(pang);
-
-            if (typeof part.draw === 'function') {
-                part.draw(c, { ...part, x: 0, y: 0 });
-            } else if (part.shape === 'circle') {
-                const r = part.r || ((part.w || 24) / 2);
-                c.fillStyle = 'rgba(0,0,0,0.35)';
-                c.beginPath();
-                c.arc(6, 6, r, 0, TAU);
-                c.fill();
-
-                c.fillStyle = baseFill;
-                c.beginPath();
-                c.arc(0, 0, r, 0, TAU);
-                c.fill();
-
-                c.strokeStyle = '#25282c';
-                c.lineWidth = 3.5;
-                c.stroke();
-            } else {
-                const w = part.w || 80;
-                const h = part.h || 80;
-                const x = -w / 2;
-                const y = -h / 2;
-
-                c.fillStyle = 'rgba(0,0,0,0.35)';
-                c.fillRect(x + 7, y + 7, w, h);
-
-                c.fillStyle = baseFill;
-                c.fillRect(x, y, w, h);
-
-                c.strokeStyle = '#25282c';
-                c.lineWidth = 4;
-                c.strokeRect(x, y, w, h);
-
-                if (w > 44 && h > 44) {
-                    c.strokeStyle = 'rgba(255,255,255,0.09)';
-                    c.lineWidth = 2;
-                    c.strokeRect(x + 9, y + 9, w - 18, h - 18);
-                }
-            }
-            c.restore();
-        }
-
-        c.fillStyle = '#34373c';
-        c.fillRect(-14, -14, 28, 28);
-        c.strokeStyle = '#222428';
-        c.lineWidth = 2.5;
-        c.strokeRect(-14, -14, 28, 28);
-
-        c.restore();
-        return;
-    }
-
-    if (typeof p.draw !== 'function') return;
-    if (!p.angle) {
-        p.draw(c, p);
-        return;
-    }
-
-    c.save();
-    c.translate(p.x, p.y);
-    c.rotate(p.angle);
-    p.draw(c, { ...p, x: 0, y: 0 });
-    c.restore();
-}
-
 export function stepTurretRotation(t, desiredAngle, maxSpeed, dt, accelRate = 12, deadzone = 0.01) {
     if (!t) return;
     if (typeof t.turretTurnVel !== 'number') t.turretTurnVel = 0;
@@ -846,6 +758,7 @@ export function stepTurretRotation(t, desiredAngle, maxSpeed, dt, accelRate = 12
 
 export function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = '#070b09';
     ctx.fillRect(0, 0, W, H);
     if (G.state === 'menu' || !G.map) return;
@@ -858,94 +771,137 @@ export function render() {
     ctx.scale(z, z);
     ctx.translate(-G.cam.x + shakeX, -G.cam.y + shakeY);
 
+    // --- ОПТИМИЗАЦИЯ ФОНА КАРТЫ (КЭШ) ---
+    if (!mapBgCanvas) {
+        mapBgCanvas = document.createElement('canvas');
+        mapBgCanvas.width = G.map.w;
+        mapBgCanvas.height = G.map.h;
+        const bctx = mapBgCanvas.getContext('2d');
+
+        // 1. Заливаем землю
+        bctx.fillStyle = G.map.ground;
+        bctx.fillRect(0, 0, G.map.w, G.map.h);
+
+        // 2. Рисуем сетку
+        bctx.strokeStyle = 'rgba(255,255,255,.035)';
+        bctx.lineWidth = 1;
+        bctx.beginPath();
+        for (let x = 0; x <= G.map.w; x += 100) {
+            bctx.moveTo(x, 0); bctx.lineTo(x, G.map.h);
+        }
+        for (let y = 0; y <= G.map.h; y += 100) {
+            bctx.moveTo(0, y); bctx.lineTo(G.map.w, y);
+        }
+        bctx.stroke();
+
+        // 3. Обрезаем карту по полигону (один раз!)
+        if (G.map.boundary && G.map.boundary.length >= 3) {
+            bctx.globalCompositeOperation = 'destination-in';
+            bctx.beginPath();
+            bctx.moveTo(G.map.boundary[0].x, G.map.boundary[0].y);
+            for (let i = 1; i < G.map.boundary.length; i++) {
+                bctx.lineTo(G.map.boundary[i].x, G.map.boundary[i].y);
+            }
+            bctx.closePath();
+            bctx.fill();
+            bctx.globalCompositeOperation = 'source-over';
+        }
+    }
     
-    //ctx.translate(-G.cam.x + (Math.random() - 0.5) * sh, -G.cam.y + (Math.random() - 0.5) * sh);
+    // Выводим готовый кэш карты
+    ctx.drawImage(mapBgCanvas, 0, 0);
+    // ------------------------------------
 
-    const poly = G.map.boundary;
-    if (poly && poly.length >= 3) {
-        ctx.save();
-        traceBoundaryPath(ctx, poly);
-        ctx.clip();
-
-        ctx.fillStyle = G.map.ground;
-        ctx.fillRect(0, 0, G.map.w, G.map.h);
-
-        ctx.strokeStyle = 'rgba(255,255,255,.035)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (let x = 0; x <= G.map.w; x += 100) {
-            ctx.moveTo(x, 0);
-            ctx.lineTo(x, G.map.h);
+    // Отрисовка пропов (слой 0 и -1)
+    for (const p of G.map.props) {
+        if ((p.layer === 0 || p.layer === -1) && isInCameraView(p.x, p.y, 200)) {
+            drawMapProp(ctx, p);
         }
-        for (let y = 0; y <= G.map.h; y += 100) {
-            ctx.moveTo(0, y);
-            ctx.lineTo(G.map.w, y);
+    }
+    
+    // Отрисовка пропов (слой 1 - стены и т.д.)
+    for (const p of G.map.props) {
+        if (p.layer === 1 && isInCameraView(p.x, p.y, 200)) {
+            drawMapProp(ctx, p);
         }
-        ctx.stroke();
-        ctx.restore();
-
-        ctx.strokeStyle = 'rgba(143, 214, 148, 0.35)';
-        ctx.lineWidth = 3;
-        traceBoundaryPath(ctx, poly);
-        ctx.stroke();
-    } else {
-        ctx.fillStyle = G.map.ground;
-        ctx.fillRect(0, 0, G.map.w, G.map.h);
-        ctx.strokeStyle = 'rgba(255,255,255,.035)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (let x = 0; x <= G.map.w; x += 100) {
-            ctx.moveTo(x, 0);
-            ctx.lineTo(x, G.map.h);
-        }
-        for (let y = 0; y <= G.map.h; y += 100) {
-            ctx.moveTo(0, y);
-            ctx.lineTo(G.map.w, y);
-        }
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(143, 214, 148, 0.25)';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(0, 0, G.map.w, G.map.h);
     }
 
-    for (const p of G.map.props)
-        if (p.layer === 0 || p.layer === -1) drawMapProp(ctx, p);
-    for (const p of G.map.props)
-        if (p.layer === 1) drawMapProp(ctx, p);
-
-    for (const a of G.allies)
-        if (a.alive) drawTank(ctx, a);
-    for (const b of G.bots)
-        if (b.alive) drawTank(ctx, b);
+    // Отрисовка танков
+    for (const a of G.allies) {
+        if (a.alive && isInCameraView(a.x, a.y, 150)) drawTank(ctx, a);
+    }
+    for (const b of G.bots) {
+        if (b.alive && isInCameraView(b.x, b.y, 150)) drawTank(ctx, b);
+    }
     if (G.player && G.player.alive) drawTank(ctx, G.player);
 
-    for (const p of G.map.props)
-        if (p.layer === 2) drawMapProp(ctx, p);
+    // Отрисовка пропов (слой 2 - кусты, трава)
+    for (const p of G.map.props) {
+        if (p.layer === 2 && isInCameraView(p.x, p.y, 200)) {
+            drawMapProp(ctx, p);
+        }
+    }
 
+    // Отрисовка пуль (БЕЗ shadowBlur, используем фейковый глоу)
     for (const b of G.bullets) {
+        if (!isInCameraView(b.x, b.y, 100)) continue;
+        
         ctx.save();
         if (b.isFlame || b.isFreeze) {
             ctx.globalAlpha = b.isFlame ? 0.36 : 0.32;
-            ctx.shadowBlur = 4;
-        } else {
-            ctx.shadowBlur = 14;
         }
-        ctx.shadowColor = b.color;
+        
+        // Фейковое свечение (второй круг чуть больше)
+        ctx.globalAlpha = 0.3;
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r * 2, 0, TAU);
+        ctx.fill();
+
+        // Сама пуля
+        ctx.globalAlpha = 1.0;
         ctx.fillStyle = b.color;
         ctx.beginPath();
         ctx.arc(b.x, b.y, b.r, 0, TAU);
         ctx.fill();
+        
         ctx.restore();
     }
 
+    // Отрисовка лучей (рельса, исида)
     for (const beam of G.beams) {
         drawBeam(ctx, beam);
     }
 
-    for (const p of G.particles) {
+    // Отрисовка шариков Изиды
+    const allTanks = [G.player, ...(G.allies || []), ...(G.bots || [])].filter(t => t && t.alive && !t.dead);
+    for (const t of allTanks) {
+        if (t._isidaVisual && isInCameraView(t._isidaVisual.endX, t._isidaVisual.endY, 100)) {
+            const v = t._isidaVisual;
+            const orbImg = getTintedImage('gun_isida_orb', v.color, null);
+            if (orbImg) {
+                const time = performance.now() / 1000;
+                const pulse = 1 + Math.sin(time * 15) * 0.15;
+                const orbSize = 24 * pulse;
+                
+                ctx.save();
+                ctx.drawImage(orbImg, v.endX - orbSize / 2, v.endY - orbSize / 2, orbSize, orbSize);
+                ctx.restore();
+            }
+        }
+    }
+
+    // Отрисовка частиц (С ЛИМИТОМ)
+    const maxParticles = 1500; 
+    const len = Math.min(G.particles.length, maxParticles);
+    for (let i = 0; i < len; i++) {
+        const p = G.particles[i];
         const scale = p.alphaScale ?? 1;
         const alpha = clamp(p.life / p.maxLife, 0, 1) * scale;
+        
+        // Отсекаем частицы за экраном
+        if (!isInCameraView(p.x, p.y, 100)) continue; 
+
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.strokeStyle = p.color;
@@ -1167,7 +1123,7 @@ export function update(dt) {
 
 export function screenToWorld(sx, sy) {
     const z = G.cam.zoom || 1;
-    const hudScale = clamp(Math.pow(1 / z, 0.8), 0.65, 1.85);
+    //const hudScale = clamp(Math.pow(1 / z, 0.8), 0.65, 1.85);
     return {
         x: G.cam.x + sx / z,
         y: G.cam.y + sy / z
@@ -1184,6 +1140,7 @@ export function respawnTank(t, extraReserved = null) {
 }
 
 export function startGame(mapXml, hullId, gunId, mode) {
+    mapBgCanvas = null;
     G.map = (mapXml && typeof mapXml === 'object' && !Array.isArray(mapXml) && Array.isArray(mapXml.boundary)) ? mapXml : parseMap(mapXml);
     G.mode = mode;
     G.scorePlayer = 0;
@@ -1264,9 +1221,23 @@ export function endGame(win) {
     }
 }
 
+// Замени функцию gameLoop на эту:
+let _fpsFrames = 0;
+let _fpsLastTime = performance.now();
+const fpsEl = document.getElementById('fpsCounter');
+
 function gameLoop(ts) {
     const dt = Math.min(0.033, (ts - (gameLoop._last || ts)) / 1000);
     gameLoop._last = ts;
+
+    // Считаем FPS для HTML-элемента (раз в секунду)
+    _fpsFrames++;
+    const now = performance.now();
+    if (now - _fpsLastTime >= 1000) {
+        if (fpsEl) fpsEl.textContent = `FPS: ${_fpsFrames}`;
+        _fpsFrames = 0;
+        _fpsLastTime = now;
+    }
 
     if (G.state === 'playing') {
         update(dt);

@@ -43,17 +43,14 @@ class SoundManager {
         });
     }
 
-    play(id, { volumeScale = 1, rate, onEnd } = {}) {
-    if (this.muted) return;
-    const entry = this.sounds.get(id);
-    if (!entry) {
-        console.warn('[SOUND missing]', id);
-        return;
-    }
-    console.log('[SOUND play]', id, {
-        state: typeof entry.howl.state === 'function' ? entry.howl.state() : 'unknown',
-        volumeScale
-    });
+     play(id, { volumeScale = 1, rate, onEnd } = {}) {
+        if (this.muted) return;
+        const entry = this.sounds.get(id);
+        if (!entry) {
+            // console.warn('[SOUND missing]', id); // Тоже можно убрать
+            return;
+        }
+        // console.log('[SOUND play]', id, { ... });
 
         const now = performance.now();
         const prev = this.lastPlayedAt.get(id) ?? -Infinity;
