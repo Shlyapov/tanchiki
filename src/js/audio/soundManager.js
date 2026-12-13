@@ -152,8 +152,13 @@ class SoundManager {
 
 export const soundManager = new SoundManager();
 
+let soundsInitialized = false;
+
 export function initGameSounds() {
-    // TODO: замени пути на свои реальные .mp3 файлы (сейчас пустышки)
+    // startGame() вызывается после каждого боя — не создаём Howl-объекты заново
+    if (soundsInitialized) return;
+    soundsInitialized = true;
+
     const AUDIO_PATH = import.meta.env.BASE_URL + 'audio/mp3/';
     // Смоки
     soundManager.register('smokey_shot', [AUDIO_PATH + 'smoky_shot.mp3'], { cooldownMs: 65 });

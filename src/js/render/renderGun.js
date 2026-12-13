@@ -6,7 +6,7 @@ export function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, show
     
     if (tinted) {
         const dims = SVGs[`gun_${gunId}_dims`];
-        console.log(`DIMS для ${gunId}:`, dims); // <--- ДОБАВЬ ЭТО
+        //console.log(`DIMS для ${gunId}:`, dims); // <--- ДОБАВЬ ЭТО
         
         if (dims) {
             // Масштабируем под размеры из config.js (gun.w, gun.h)

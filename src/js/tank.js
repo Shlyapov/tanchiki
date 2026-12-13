@@ -1,14 +1,12 @@
 import { HULLS, GUNS } from './config.js';
 import { G } from './game.js';
-import { ALLY_NAMES, ENEMY_NAMES } from './names.js';
-import { drawHull } from './render/renderHull.js';
+import { ALLY_NAMES, ENEMY_NAMES, pickRandomName } from './names.js';
+import { drawHull, drawTankUI } from './render/renderHull.js';
 import { drawTurretAndGun } from './render/renderGun.js';
 import { SVGs } from './render/assets.js';
 
-function pickRandomName(pool, fallbackPrefix) {
-    if (!Array.isArray(pool) || pool.length === 0) return `${fallbackPrefix}_${Math.floor(10 + Math.random() * 89)}`;
-    return pool[Math.floor(Math.random() * pool.length)];
-}
+let tempTankCanvas = null;
+let tempTankCtx = null;
 
 export function getTankPalette(t, hull) {
     const isDm = G.mode === 'dm';
@@ -58,7 +56,12 @@ export function makeTank(x, y, team, hullId, gunId) {
         _isidaFiring: false, _isidaLockedTarget: null, _isidaLockedKind: null, _isidaIdleOrb: null,
         alive: true, dead: false, spawnTimer: 1.0, deathTimer: 0, respawnTimer: 0,
         r: Math.max(hull.w, hull.h) * 0.45, vx: 0, vy: 0,
-        strafe: Math.random() < 0.5 ? 1 : -1, strafeTimer: 1 + Math.random() * 2, slowTimer: 0
+        strafe: Math.random() < 0.5 ? 1 : -1, 
+        strafeTimer: 1 + Math.random() * 2,  
+        slowTimer: 0,
+        burnTimer: 0,
+        heatProgress: 0,
+        freezeProgress: 0
     };
 }
 
@@ -78,27 +81,61 @@ export function drawTank(c, t) {
     }
     if (t.dead) alpha = Math.max(0, t.deathTimer / 0.5);
 
-    c.save(); c.globalAlpha = alpha; c.translate(t.x, t.y);
+    if (!tempTankCanvas) {
+        tempTankCanvas = document.createElement('canvas');
+        tempTankCanvas.width = 256;
+        tempTankCanvas.height = 256;
+        tempTankCtx = tempTankCanvas.getContext('2d');
+    }
+    const tctx = tempTankCtx;
+    
+    tctx.clearRect(0, 0, 256, 256);
+    tctx.save();
+    tctx.translate(128, 128);
 
-    drawHull(c, t, pal, isPlayerTank, isFriendly);
+    // 1. Рисуем корпус и башню на временный холст
+    drawHull(tctx, t, pal, isPlayerTank, isFriendly);
 
     const offX = hull.turretOffsetX || 0;
+    const isidaVisual = t._isidaVisual || null;
+    const showIdleOrb = Boolean(t.gunId === 'isida' && t.alive && !t.dead && (t._isidaVisual || t._isidaIdleOrb));
     
-    // Проверяем, есть ли активная цель или холостой шарик
-    const isActive = Boolean(t.gunId === 'isida' && t.alive && !t.dead && t._isidaVisual);
-    const isIdle = Boolean(t.gunId === 'isida' && t.alive && !t.dead && t._isidaIdleOrb && !isActive);
-    const showIdleOrb = isActive || isIdle;
+    tctx.save(); 
+    tctx.rotate(t.angle); 
+    tctx.translate(offX, 0); 
+    tctx.rotate(t.turretAngle - t.angle);
+    drawTurretAndGun(tctx, t.gunId, t.gun, pal, r, Boolean(t.isCharging), showIdleOrb, isPlayerTank ? G.paintImage : null, isidaVisual);
+    tctx.restore(); 
+
+    // 2. ЭФФЕКТЫ БЕЗ ПУЛЬСАЦИИ
+    if (t.alive && !t.dead) {
+        tctx.globalCompositeOperation = 'source-atop';
+        
+        // Заморозка (чем больше freezeProgress, тем плотнее лед)
+        if (t.freezeProgress > 0.05) {
+            tctx.fillStyle = `rgba(100, 200, 255, ${t.freezeProgress * 0.7})`;
+            tctx.fillRect(-128, -128, 256, 256);
+        }
+        
+        // Горение (чем больше heatProgress, тем краснее)
+        if (t.heatProgress > 0.05) {
+            tctx.fillStyle = `rgba(255, 50, 0, ${t.heatProgress * 0.7})`;
+            tctx.fillRect(-128, -128, 256, 256);
+        }
+        
+        tctx.globalCompositeOperation = 'source-over';
+    }
+
+    tctx.restore();
+
+    // 3. Переносим танк на основной холст
+    c.save();
+    c.globalAlpha = alpha;
+    c.translate(t.x, t.y);
+    c.drawImage(tempTankCanvas, -128, -128);
     
-    // Если есть цель - цвет берем из визуала, если нет - белый
-    const isidaData = isActive ? t._isidaVisual : (isIdle ? { color: '#ffffff' } : null);
+    // 4. Рисуем UI (ХП, ники) ПОВЕРХ эффектов на основном холсте
+    drawTankUI(c, t, pal, isPlayerTank, isFriendly);
     
-    c.save(); 
-    c.rotate(t.angle); 
-    c.translate(offX, 0); 
-    c.rotate(t.turretAngle - t.angle);
-    
-    drawTurretAndGun(c, t.gunId, t.gun, pal, r, Boolean(t.isCharging), showIdleOrb, isPlayerTank ? G.paintImage : null, isidaData);
-    
-    c.restore(); 
-    c.restore(); // <--- ВОТ ЭТОЙ СТРОКИ НЕ ХВАТАЛО! (Она спасает камеру)
+    c.restore();
 }

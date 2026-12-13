@@ -3,6 +3,8 @@ export const GAME_CONFIG = {
     respawnTime: 2.0
 };
 
+
+// Real size of each is equal to w-5; h-5
 export const HULLS = {
     wasp: {
         name: 'Васп',
@@ -20,9 +22,9 @@ export const HULLS = {
     hornet: {
         name: 'Хорнет',
         desc: 'Маневренный',
-        w: 48,
-        h: 27,
-        turretOffsetX: -3,
+        w: 44,
+        h: 31,
+        turretOffsetX: -2,
         speed: 130,
         hp: 130,
         turretR: 10.5,
@@ -33,8 +35,8 @@ export const HULLS = {
     hunter: {
         name: 'Хантер',
         desc: 'Универсальный',
-        w: 46,
-        h: 32,
+        w: 48,
+        h: 33,
         turretOffsetX: 0,
         speed: 102,
         hp: 180,
@@ -72,22 +74,61 @@ export const HULLS = {
 };
 
 export const GUNS = {
-    smokey: { name:'Смоки', desc:'Стандартная пушка.',
-        reload:1.0, damage:25, speed:950, spread:0.03, range:800, barrel:{len:30, w:8}, shellR:4, color:'#ffd15c', ideal:300, recoil:2, w: 55, h: 20 },
-    twins: { name:'Твинс', desc:'Плазменный пулемет.',
-        reload:0.15, damage:8, speed:650, spread:0.05, range:600, barrel:{len:24, w:10}, shellR:3, color:'#5cffd1', ideal:250, recoil:0.1, w: 50, h: 30 },
-    ricochet: { name:'Рикошет', desc:'Плазменные шары отскакивают от стен.',
-        reload:0.8, damage:18, speed:550, spread:0.02, range:800, barrel:{len:28, w:9}, shellR:5, color:'#7ce7ff', ideal:350, bounces:3, recoil:1, w: 45, h: 24 },
-    thunder: { name:'Гром', desc:'Тяжелый снаряд с уроном по площади.',
-        reload:2.8, damage:70, speed:700, spread:0.05, range:900, barrel:{len:38, w:12}, shellR:8, color:'#ff7b3a', ideal:400, splash:85, recoil:10, w: 65, h: 26 },
-    firebird: { name:'Огнемет', desc:'Жжет врагов вблизи.',
-        reload:0.1, damage:6, speed:400, spread:0.12, range:250, barrel:{len:20, w:10}, shellR:6, color:'#ff4400', ideal:120, isFlame:true, recoil:0, w: 40, h: 20 },
-    freeze: { name:'Фриз', desc:'Замораживает врагов, замедляя их.',
-        reload:0.1, damage:5, speed:400, spread:0.12, range:250, barrel:{len:20, w:10}, shellR:6, color:'#00aaff', ideal:120, isFreeze:true, recoil:0, w: 40, h: 20 },
-    railgun: { name:'Рельса', desc:'Снайперский луч.',
-        reload:3.0, damage:80, speed:9999, spread:0, range:1200, barrel:{len:46, w:7}, shellR:2, color:'#c9a0ff', ideal:600, isHitscan:true, recoil:12, w: 75, h: 28, chargeTime: 1.0 },
-    hammer: { name:'Хаммер', desc:'Дробовик.',
-        reload:1.2, damage:60, speed:800, spread:0.1, range:500, barrel:{len:20, w:11}, shellR:6, color:'#ffd15c', ideal:200, recoil:5, w: 45, h: 20 },
-    isida: { name:'Изида', desc:'Лечит и жжет.',
-        reload:0, damage:0, speed:0, spread:0, range:180, barrel:{len:24, w:10}, shellR:0, color:'#7cf59b', ideal:120, isIsida:true, recoil:0, w: 40, h: 24 }
+    smokey: { 
+        name:'Смоки', desc:'Стандартная пушка.',
+        reload:1.5, damage:25, speed:950, spread:0.03, range:800, 
+        barrel:{len:30, w:8}, shellR:4, color:'#ffd15c', ideal:300, 
+        recoil:2, w: 60, h: 24, turnRate: 3.5 
+    },
+    twins: { 
+        name:'Твинс', desc:'Плазменный пулемет.',
+        reload:0.25, damage:8, speed:650, spread:0.15, range:600, 
+        barrel:{len:24, w:10}, shellR:6, color:'#35ff3f', ideal:250, 
+        recoil:0.1, w: 67, h: 36, turnRate: 4.5 
+    },
+    ricochet: { 
+        name:'Рикошет', desc:'Плазменные шары отскакивают от стен.',
+        reload:0.45, damage:16, speed:550, spread:0.02, range:800, 
+        barrel:{len:28, w:9}, shellR:5, color:'#ff5e00', ideal:350, 
+        bounces:3, recoil:1, w: 55, h: 30, turnRate: 4.0 
+    },
+    thunder: { 
+        name:'Гром', desc:'Тяжелый снаряд с уроном по площади.',
+        reload:2.8, damage:70, speed:700, spread:0.05, range:900, 
+        barrel:{len:38, w:12}, shellR:8, color:'#ffaa3a', ideal:400, 
+        splash:175, recoil:10, w: 81, h: 32, turnRate: 2.5 
+    },
+    firebird: { 
+        name:'Огнемет', desc:'Жжет врагов вблизи.',
+        reload:0.075, damage:1.75, speed:360, spread:0.42, range:190, 
+        barrel:{len:20, w:10}, shellR:6, color:'#ffa600', ideal:120, 
+        isFlame:true, recoil:0, w: 50, h: 24, turnRate: 5.3 
+    },
+    freeze: { 
+        name:'Фриз', desc:'Замораживает врагов, замедляя их.',
+        reload:0.075, damage:1.25, speed:400, spread:0.47, range:230, 
+        barrel:{len:20, w:10}, shellR:6, color:'#56c7ff', ideal:120, 
+        isFreeze:true, recoil:0, w: 50, h: 24, turnRate: 5.5 
+    },
+    railgun: { 
+        name:'Рельса', desc:'Снайперский луч.',
+        reload:3.0, damage:80, speed:9999, spread:0, range:1200, 
+        barrel:{len:46, w:7}, shellR:2, color:'#e065ff', ideal:600, 
+        isHitscan:true, recoil:12, w:75, h: 28, turnRate: 1.5, chargeTime: 1.0 
+    },
+    hammer: { 
+        name:'Хаммер', desc:'Дробовик.',
+        reload:1.8, damage:15, speed:1200, spread:0.15, range:500, 
+        barrel:{len:20, w:11}, shellR:2, color:'#ffd15c', ideal:200, 
+        recoil:5, w: 55, h: 24, turnRate: 3.2, 
+        pellets: 6,        // Количество дробинок
+        clipSize: 3,       // Патронов в обойме
+        clipReload: 3.5    // Время перезарядки всей обоймы
+    },
+    isida: { 
+        name:'Изида', desc:'Лечит и жжет.',
+        reload:0, damage:0, speed:0, spread:0, range:180, 
+        barrel:{len:24, w:10}, shellR:0, color:'#31eb66', ideal:120, 
+        isIsida:true, recoil:0, w: 55, h: 28, turnRate: 4.2 
+    }
 };

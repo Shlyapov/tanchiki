@@ -560,7 +560,7 @@ export function applyProjectileHullImpact(t, hitX, hitY, impulseX, impulseY, tor
     );
 }
 
-function collideObbVsObb(ax, ay, ahw, ahh, aAng, bx, by, bhw, bhh, bAng) {
+export function collideObbVsObb(ax, ay, ahw, ahh, aAng, bx, by, bhw, bhh, bAng) {
     const aAxisX = { x: Math.cos(aAng), y: Math.sin(aAng) };
     const aAxisY = { x: -Math.sin(aAng), y: Math.cos(aAng) };
     const bAxisX = { x: Math.cos(bAng), y: Math.sin(bAng) };

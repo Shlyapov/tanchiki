@@ -1,8 +1,8 @@
 import { GAME_CONFIG, HULLS, GUNS } from './config.js';
 import { clamp, TAU, angleLerp } from './utils.js';
 import { parseMap } from './xml-parser.js';
-import { pointInProp, hasLOS, clampToMap, applyTankDriveAndGrip, resolveTankHullProps, propBlocksPoint, pointOutsideBoundary } from './physics.js';
-import { fire, updateTankWeapons, updateBullets, updateBeams, updateParticles, stopTankStreamLoops } from './combat.js';
+import { pointInProp, hasLOS, clampToMap, applyTankDriveAndGrip, resolveTankHullProps, propBlocksPoint, pointOutsideBoundary, collideObbVsObb } from './physics.js';
+import { fire, updateTankWeapons, updateBullets, updateBeams, updateParticles, stopTankStreamLoops, updateTankStatuses } from './combat.js';
 import { isPointBlockedForBot, updateBot } from './bots.js';
 import { makeTank, drawTank } from './tank.js';
 import { drawMapProp } from './render/renderProp.js';
@@ -340,7 +340,8 @@ function updatePlayer(dt) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
 
-    const turretTurnRate = (p.gun && typeof p.gun.turnRate === 'number') ? p.gun.turnRate : 3.5;
+    const turretSlowMult = (p.slowTimer > 0) ? 0.35 : 1.0; 
+    const turretTurnRate = ((p.gun && typeof p.gun.turnRate === 'number') ? p.gun.turnRate : 3.5) * turretSlowMult;
     const turretAccel = turretTurnRate * 3.6;
 
     if (G.mouseAim) {
@@ -416,7 +417,7 @@ function doesPointBlockAim(x, y, pad = 0) {
 }
 
 function estimateHitNormal(x, y, dirX, dirY, pad = 0) {
-    const eps = Math.max(6, pad * 0.75 + 2);
+    const eps = 1.5; // <--- УМЕНЬШИЛИ С 6 ДО 1.5 ДЛЯ ТОЧНОСТИ НА УГЛАХ
     const hitRight = doesPointBlockAim(x + eps, y, pad);
     const hitLeft = doesPointBlockAim(x - eps, y, pad);
     const hitDown = doesPointBlockAim(x, y + eps, pad);
@@ -487,7 +488,8 @@ function buildRicochetPreviewSegments(startX, startY, dirX, dirY, totalRange, ma
 
     for (let b = 0; b <= maxBounces; b++) {
         if (remDist <= 4) break;
-        const ray = traceRayToObstacle(curX, curY, curDx, curDy, remDist, 8, shellRadius);
+        // Шаг уменьшили с 8 до 4 для точности
+        const ray = traceRayToObstacle(curX, curY, curDx, curDy, remDist, 4, shellRadius);
         segments.push({
             x1: curX,
             y1: curY,
@@ -506,9 +508,12 @@ function buildRicochetPreviewSegments(startX, startY, dirX, dirY, totalRange, ma
 
         curDx = refX / refLen;
         curDy = refY / refLen;
-        const stepOut = Math.max(4, shellRadius * 0.65);
-        curX = ray.x + curDx * stepOut;
-        curY = ray.y + curDy * stepOut;
+        
+        // ВЫТАЛКИВАЕМ ВДОЛЬ НОРМАЛИ, а не вдоль луча
+        const pushOut = shellRadius + 1.5; 
+        curX = ray.x + ray.normal.x * pushOut;
+        curY = ray.y + ray.normal.y * pushOut;
+        
         remDist = Math.max(0, remDist - ray.dist);
     }
 
@@ -847,23 +852,36 @@ export function render() {
         if (!isInCameraView(b.x, b.y, 100)) continue;
         
         ctx.save();
-        if (b.isFlame || b.isFreeze) {
-            ctx.globalAlpha = b.isFlame ? 0.36 : 0.32;
-        }
         
-        // Фейковое свечение (второй круг чуть больше)
-        ctx.globalAlpha = 0.3;
-        ctx.fillStyle = b.color;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r * 2, 0, TAU);
-        ctx.fill();
-
-        // Сама пуля
-        ctx.globalAlpha = 1.0;
-        ctx.fillStyle = b.color;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r, 0, TAU);
-        ctx.fill();
+        // МЯГКИЕ ОБЛАКА ДЛЯ ОГНЕМЕТА И ФРИЗА
+        if (b.isFlame || b.isFreeze) {
+            const size = 15.0 // Делаем визуально больше
+            const grad = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, size);
+            
+            if (b.isFlame) {
+                grad.addColorStop(0, 'rgba(255, 200, 50, 0.8)');
+                grad.addColorStop(0.4, 'rgba(255, 80, 0, 0.5)');
+                grad.addColorStop(1, 'rgba(255, 0, 0, 0)');
+                ctx.globalCompositeOperation = 'lighter'; // Эффект свечения
+            } else {
+                grad.addColorStop(0, 'rgba(200, 240, 255, 0.8)');
+                grad.addColorStop(0.5, 'rgba(100, 200, 255, 0.4)');
+                grad.addColorStop(1, 'rgba(0, 100, 255, 0)');
+                ctx.globalCompositeOperation = 'screen'; // Эффект льда
+            }
+            
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, size, 0, TAU);
+            ctx.fill();
+            
+        } else {
+            // Обычные пули (Смоки, Твинс и т.д.)
+            ctx.fillStyle = b.color;
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.r, 0, TAU);
+            ctx.fill();
+        }
         
         ctx.restore();
     }
@@ -894,38 +912,37 @@ export function render() {
     // Отрисовка частиц (С ЛИМИТОМ)
     const maxParticles = 1500; 
     const len = Math.min(G.particles.length, maxParticles);
-    for (let i = 0; i < len; i++) {
+    for (let i = 0; i < Math.min(G.particles.length, 1500); i++) {
         const p = G.particles[i];
-        const scale = p.alphaScale ?? 1;
-        const alpha = clamp(p.life / p.maxLife, 0, 1) * scale;
+        const alpha = clamp(p.life / p.maxLife, 0, 1) * (p.alphaScale ?? 1);
         
-        // Отсекаем частицы за экраном
-        if (!isInCameraView(p.x, p.y, 100)) continue; 
+        if (!isInCameraView(p.x, p.y, 100)) continue;
 
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.strokeStyle = p.color;
-        ctx.fillStyle = p.color;
 
-        if (p.kind === 'ring') {
-            ctx.lineWidth = Math.max(1.5, 4.5 * alpha);
+        // Если это частица огня или льда — рисуем как облако
+        if (p.kind === 'flame' || p.kind === 'fadeCircle' && p.color === '#aaddff') {
+            // Включаем режим свечения для облаков
+            ctx.globalCompositeOperation = 'lighter'; 
+            
+            // Создаем радиальный градиент для мягкого края
+            const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * 2);
+            grad.addColorStop(0, p.color);
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            
+            ctx.fillStyle = grad;
             ctx.beginPath();
-            ctx.arc(p.x, p.y, p.size, 0, TAU);
-            ctx.stroke();
-        } else if (p.kind === 'fadeCircle') {
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.size, 0, TAU);
+            ctx.arc(p.x, p.y, p.size * 2, 0, TAU);
             ctx.fill();
-        } else if (p.kind === 'plus') {
-            const arm = p.size || 5.5;
-            const thick = Math.max(1.8, arm * 0.44);
-            ctx.fillRect(p.x - thick / 2, p.y - arm, thick, arm * 2);
-            ctx.fillRect(p.x - arm, p.y - thick / 2, arm * 2, thick);
         } else {
+            // Обычные частицы (искры, взрывы)
+            ctx.fillStyle = p.color;
             ctx.beginPath();
             ctx.arc(p.x, p.y, p.size, 0, TAU);
             ctx.fill();
         }
+        
         ctx.restore();
     }
     ctx.globalAlpha = 1;
@@ -938,23 +955,45 @@ export function render() {
 }
 
 function separateOverlappingTanks(tanks) {
-    for (let iter = 0; iter < 3; iter++) {
+    for (let iter = 0; iter < 2; iter++) {
         for (let i = 0; i < tanks.length; i++) {
             for (let j = i + 1; j < tanks.length; j++) {
-                const a = tanks[i],
-                    b = tanks[j];
-                let dx = b.x - a.x,
-                    dy = b.y - a.y;
+                const a = tanks[i], b = tanks[j];
+                
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
                 const d = Math.hypot(dx, dy);
-                const min = (a.r || 24) + (b.r || 24) + 4;
-                if (d < min) {
-                    const nx = d > 0.001 ? dx / d : Math.cos(i + j);
-                    const ny = d > 0.001 ? dy / d : Math.sin(i + j);
-                    const push = (min - d) / 2;
-                    a.x -= nx * push;
-                    a.y -= ny * push;
-                    b.x += nx * push;
-                    b.y += ny * push;
+                const minRad = (a.r || 24) + (b.r || 24) + 10;
+                
+                if (d > minRad) continue; 
+
+                const hwA = (a.hull.w || 40) / 2;
+                const hhA = (a.hull.h || 30) / 2;
+                const hwB = (b.hull.w || 40) / 2;
+                const hhB = (b.hull.h || 30) / 2;
+
+                const hit = collideObbVsObb(
+                    a.x, a.y, hwA, hhA, a.angle,
+                    b.x, b.y, hwB, hhB, b.angle
+                );
+
+                if (hit) {
+                    // ОГРАНИЧИВАЕМ СДВИГ, чтобы не было телепортации
+                    const maxPush = 0.5; 
+                    const push = Math.min(hit.overlap / 2, -maxPush); 
+                    
+                    a.x -= hit.nx * push;
+                    a.y -= hit.ny * push;
+                    b.x += hit.nx * push;
+                    b.y += hit.ny * push;
+
+                    // Гасим скорость, чтобы они не отскакивали как мячики
+                    if (a.vx || a.vy) {
+                        a.vx *= .9; a.vy *= .9;
+                    }
+                    if (b.vx || b.vy) {
+                        b.vx *= .9; b.vy *= .9;
+                    }
                 }
             }
         }
@@ -1105,6 +1144,7 @@ export function update(dt) {
     updateBullets(dt);
     updateBeams(dt);
     updateParticles(dt);
+    updateTankStatuses(dt);
 
     const p = G.player;
     if (p) {

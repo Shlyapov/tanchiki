@@ -7,11 +7,10 @@ import { soundManager } from './audio/soundManager.js';
 import { loadAllAssets } from './render/assets.js';
 
 // Ждем загрузки картинок, и только потом строим меню и запускаем игру
+// (превью в гараже рисуются из SVG, поэтому меню строится после загрузки ассетов)
 loadAllAssets().then(() => {
     buildMenu();
 });
-
-buildMenu();
 
 const mouseAimToggle = document.getElementById('mouseAimToggle');
 if (mouseAimToggle) {

@@ -135,3 +135,10 @@ export const ENEMY_NAMES = [
     'Йогурт', 'Молоко', 'Сливки', 'Сыр', 'Брынза',
     'Сулугуни', 'Моцарелла', 'Чеддер', 'Пармезан', 'Камамбер'
 ];
+
+export function pickRandomName(pool, fallbackPrefix) {
+    if (!Array.isArray(pool) || pool.length === 0) {
+        return `${fallbackPrefix}_${Math.floor(10 + Math.random() * 89)}`;
+    }
+    return pool[Math.floor(Math.random() * pool.length)];
+}

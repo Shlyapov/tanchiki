@@ -1,12 +1,7 @@
 import { clamp, rrect } from '../utils.js';
 import { G } from '../game.js';
-import { ALLY_NAMES, ENEMY_NAMES } from '../names.js';
+import { ALLY_NAMES, ENEMY_NAMES, pickRandomName } from '../names.js';
 import { getTintedImage } from './assets.js';
-
-function pickRandomName(pool, fallbackPrefix) {
-    if (!Array.isArray(pool) || pool.length === 0) return `${fallbackPrefix}_${Math.floor(10 + Math.random() * 89)}`;
-    return pool[Math.floor(Math.random() * pool.length)];
-}
 
 function getHudScale() {
     const z = (G && G.cam && typeof G.cam.zoom === 'number' && G.cam.zoom > 0) ? G.cam.zoom : 1;
@@ -55,27 +50,28 @@ export function drawTankReloadBar(c, t, by) {
 export function drawHull(c, t, pal, isPlayerTank, isFriendly) {
     const hull = t.hull;
     const activePaint = isPlayerTank ? G.paintImage : null;
-    const teamColor = isFriendly ? pal.teamTag : '#d42222';
 
-    // 1. Рисуем SVG Корпус (с поворотом!)
+    // Рисуем ТОЛЬКО SVG Корпус (без UI)
     const img = getTintedImage(`hull_${t.hullId}`, pal.body, activePaint);
     if (img) {
         c.save();
         c.rotate(t.angle);
-        // Рисуем ровно по физическим ширине и высоте
         c.drawImage(img, -hull.w / 2, -hull.h / 2, hull.w, hull.h);
         c.restore();
     }
+}
 
-    // 2. Полоска HP и Имя (они не должны крутиться вместе с корпусом)
+export function drawTankUI(c, t, pal, isPlayerTank, isFriendly) {
+    const hull = t.hull;
+    const teamColor = isFriendly ? pal.teamTag : '#d42222';
+
     if (t.alive && !t.dead) {
         const hudScale = getHudScale();
         const showHpBar = isPlayerTank || isFriendly;
         const bw = Math.max(36, hull.w) * hudScale, hpH = 5 * hudScale, hpRad = Math.min(2.5, hpH * 0.5);
         
-        // БЫЛО: const bx = t.x - bw * 0.5, topBaseY = t.y - hull.h * 0.5 - 17 * hudScale;
         const bx = -bw * 0.5; 
-        const topBaseY = -hull.h * 0.5 - 17 * hudScale; // <--- ИСПРАВЛЕНО
+        const topBaseY = -hull.h * 0.5 - 17 * hudScale; 
 
         if (!isPlayerTank) {
             if (!t.name) t.name = isFriendly ? pickRandomName(ALLY_NAMES, 'Ally') : pickRandomName(ENEMY_NAMES, 'Enemy');
@@ -84,15 +80,13 @@ export function drawHull(c, t, pal, isPlayerTank, isFriendly) {
             c.save(); c.font = `600 ${fontSize}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'bottom';
             c.lineWidth = Math.max(1.5, 3 * hudScale); c.strokeStyle = 'rgba(0, 0, 0, 0.8)';
             
-            // БЫЛО: c.strokeText(t.name, t.x, nameY);
-            c.strokeText(t.name, 0, nameY); // <--- ИСПРАВЛЕНО
+            c.strokeText(t.name, 0, nameY); 
             c.fillStyle = teamColor; 
-            c.fillText(t.name, 0, nameY); // <--- ИСПРАВЛЕНО
+            c.fillText(t.name, 0, nameY); 
             c.restore();
         }
 
         if (showHpBar) {
-            // ... (код внутри остался без изменений, но bx и topBaseY теперь правильные)
             c.save();
             c.fillStyle = 'rgba(0,0,0,.65)'; rrect(c, bx, topBaseY, bw, hpH, hpRad); c.fill();
             c.fillStyle = teamColor; rrect(c, bx, topBaseY, bw * clamp(t.hp / Math.max(1, t.maxHp), 0, 1), hpH, hpRad); c.fill();

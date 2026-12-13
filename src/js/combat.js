@@ -707,41 +707,25 @@ export function fireRailgunBeam(t) {
     const cosA = Math.cos(t.turretAngle);
     const sinA = Math.sin(t.turretAngle);
 
-    // ДОБАВЛЯЕМ РАСЧЕТ ЦЕНТРА БАШНИ
     const offX = t.hull.turretOffsetX || 0;
     const tx = t.x + Math.cos(t.angle) * offX;
     const ty = t.y + Math.sin(t.angle) * offX;
 
+    // СМЕЩАЕМ НАЧАЛО ЛУЧА К КОНЦУ СТВОЛА
+    const muzzleDist = (g.barrel.len || 46) + (t.hull.turretR || 15);
+    const mx = tx + cosA * muzzleDist;
+    const my = ty + sinA * muzzleDist;
+
     const props = (G.map && Array.isArray(G.map.props)) ? G.map.props : [];
     for (let d = 12; d <= g.range; d += 8) {
-        const px = tx + cosA * d; // <--- tx
-        const py = ty + sinA * d; // <--- ty
-
-        if (pointOutsideBoundary(px, py, G.map)) {
-            endDist = d;
-            spawnPenetrationSparks(px, py, g.color, cosA, sinA, 8);
-            break;
-        }
-
-        let hitWall = false;
-        for (const p of props) {
-            if (!p || !p.blocksBullets) continue;
-            if (propBlocksPoint(px, py, p, 0)) {
-                hitWall = true;
-                damageProp(p, g.damage);
-                spawnPenetrationSparks(px, py, g.color, cosA, sinA, 9);
-                break;
-            }
-        }
-        if (hitWall) {
-            endDist = d;
-            break;
-        }
+        const px = mx + cosA * d; // <--- ТЕПЕРЬ ОТ MX
+        const py = my + sinA * d; // <--- ТЕПЕРЬ ОТ MY
+        // ...
     }
 
-    const targetX = tx + cosA * endDist; // <--- tx
-    const targetY = ty + sinA * endDist; // <--- ty
-    G.beams.push({ x1: tx, y1: ty, x2: targetX, y2: targetY, life: 0.16, color: g.color }); // <--- tx, ty
+    const targetX = mx + cosA * endDist; // <--- ТЕПЕРЬ ОТ MX
+    const targetY = my + sinA * endDist; // <--- ТЕПЕРЬ ОТ MY
+    G.beams.push({ x1: mx, y1: my, x2: targetX, y2: targetY, life: 0.16, color: g.color }); // <--- tx, ty
 
     if (g.recoil > 0) {
         const force = g.recoil * 10.0;
@@ -988,16 +972,46 @@ export function updateBullets(dt) {
             }
         }
 
-        if (!dead) {
+                if (!dead) {
             const targets = [G.player, ...(G.allies || []), ...(G.bots || [])];
             for (const t of targets) {
-                if (!canDamageTank(b, t)) continue;
+                if (!t || !t.alive || t.dead || t.spawnTimer > 0) continue;
+                // ЗАЩИТА ОТ САМОПОПАДАНИЯ: пуля не может задеть своего же владельца
+                if (t === b.owner) continue; 
+
+                const canDmg = canDamageTank(b, t);
+                // Обычные пули не бьют союзников.
+                if (!canDmg && !b.isFlame && !b.isFreeze) continue;
+
                 if (Math.hypot(t.x - b.x, t.y - b.y) < t.r + b.r) {
-                    applyBulletKnockback(t, b);
-                    damageTank(t, b.damage, b.owner);
-                    if (b.isFreeze) t.slowTimer = 1.6;
+                    
+                    if (canDmg) {
+                        // === ВРАГ ===
+                        if (b.isFlame) {
+                            t.heatProgress = Math.min(1, (t.heatProgress || 0) + 0.15);
+                            t.freezeProgress = Math.max(0, (t.freezeProgress || 0) - 0.25); 
+                            t._lastBurnAttacker = b.owner; // <--- ДОБАВИТЬ ВОТ ЭТУ СТРОКУ
+                        } else if (b.isFreeze) {
+                            t.freezeProgress = Math.min(1, (t.freezeProgress || 0) + 0.15);
+                            t.heatProgress = Math.max(0, (t.heatProgress || 0) - 0.25); 
+                        }
+
+                        applyBulletKnockback(t, b);
+                        damageTank(t, b.damage, b.owner);
+                        if (b.splash) splashDamage(b.x, b.y, b.splash, b.damage * 0.6, b.team, b.owner);
+
+                    } else {
+                        // === СОЮЗНИК ===
+                        // ТОЛЬКО снимаем эффект, НЕ добавляем свой
+                        if (b.isFlame) {
+                            t.freezeProgress = Math.max(0, (t.freezeProgress || 0) - 0.25); 
+                        } else if (b.isFreeze) {
+                            t.heatProgress = Math.max(0, (t.heatProgress || 0) - 0.25); 
+                        }
+                        // Урона союзнику нет
+                    }
+
                     spawnTurretHitParticles(b, t, b.x, b.y, { isProp: false });
-                    if (b.splash) splashDamage(b.x, b.y, b.splash, b.damage * 0.6, b.team, b.owner);
                     dead = true;
                     const hitId = getHitSoundId(b.owner?.gunId, b.owner?.gun);
                     if (hitId) playWorldSound(hitId, b.x, b.y, 1100);
@@ -1057,25 +1071,24 @@ export function damageTank(t, amount, attacker = null) {
         explode(t.x, t.y, '#ffe08a', 16, 180);
         G.shake = 16;
 
+        // ЛИЧНАЯ СТАТИСТИКА (Всегда считаем)
+        if (t === G.player) {
+            G.deaths = (G.deaths || 0) + 1;
+        } else if (attacker === G.player) {
+            G.kills = (G.kills || 0) + 1;
+        }
+
+        // КОМАНДНЫЙ СЧЕТ ИГРЫ (Для TDM и DM)
         if (isFreeForAll()) {
             if (t === G.player) {
-                G.deaths = (G.deaths || 0) + 1;
                 G.scoreEnemy = (G.scoreEnemy || 0) + 1;
             } else {
                 G.scorePlayer = (G.scorePlayer || 0) + 1;
-                if (attacker === G.player) {
-                    G.kills = (G.kills || 0) + 1;
-                } else if (attacker && attacker !== G.player) {
-                    G.botKills = (G.botKills || 0) + 1;
-                }
             }
         } else {
             const isEnemyKilled = (t.team === 'bot');
             if (isEnemyKilled) {
                 G.scorePlayer = (G.scorePlayer || 0) + 1;
-                if (!attacker || attacker === G.player || attacker.team === 'player' || attacker.team === 'ally') {
-                    G.kills = (G.kills || 0) + 1;
-                }
             } else {
                 G.scoreEnemy = (G.scoreEnemy || 0) + 1;
             }
@@ -1134,5 +1147,48 @@ export function updateParticles(dt) {
         }
 
         if (p.life <= 0) G.particles.splice(i, 1);
+    }
+}
+
+export function updateTankStatuses(dt) {
+    const allTanks = [G.player, ...(G.allies || []), ...(G.bots || [])].filter(t => t && t.alive && !t.dead);
+
+    for (const t of allTanks) {
+        // Плавное затухание эффектов (около 2.5 секунд до полного исчезновения)
+        if (t.heatProgress > 0) t.heatProgress = Math.max(0, t.heatProgress - dt * 0.1);
+        if (t.freezeProgress > 0) t.freezeProgress = Math.max(0, t.freezeProgress - dt * 0.1);
+
+        // Синхронизация со старыми таймерами (чтобы физика и боты работали как раньше)
+        t.slowTimer = t.freezeProgress > 0.05 ? t.freezeProgress * 2.5 : 0;
+        t.burnTimer = t.heatProgress > 0.05 ? t.heatProgress * 2.5 : 0;
+
+        // Наносим урон от горения
+        if (t.heatProgress > 0.05) {
+            damageTank(t, 45 * t.heatProgress * dt, t._lastBurnAttacker);
+            
+            // Частицы огня
+            if (Math.random() < 0.4 * t.heatProgress) {
+                G.particles.push({
+                    kind: 'flame',
+                    x: t.x + (Math.random() - 0.5) * t.r * 1.5,
+                    y: t.y + (Math.random() - 0.5) * t.r * 1.5,
+                    vx: (Math.random() - 0.5) * 15, vy: -40 - Math.random() * 20,
+                    life: 0.4 + Math.random() * 0.3, maxLife: 0.7,
+                    color: Math.random() < 0.5 ? '#ff5500' : '#ffcc00',
+                    size: 3 + Math.random() * 4
+                });
+            }
+        }
+        
+        // Частицы льда
+        if (t.freezeProgress > 0.05 && Math.random() < 0.3 * t.freezeProgress) {
+            G.particles.push({
+                kind: 'fadeCircle',
+                x: t.x + (Math.random() - 0.5) * t.r * 2,
+                y: t.y + (Math.random() - 0.5) * t.r * 2,
+                vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10,
+                life: 0.5, maxLife: 0.5, color: '#aaddff', size: 2
+            });
+        }
     }
 }
