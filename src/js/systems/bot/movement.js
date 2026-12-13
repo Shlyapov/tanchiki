@@ -259,7 +259,8 @@ export function updateBot(b, dt) {
 
     const baseMaxSpeed = (b.hull && b.hull.speed) ? b.hull.speed : 130;
     const turnRate = (b.hull && b.hull.turnRate) ? b.hull.turnRate : 1.8;
-    const speedMult = (b.slowTimer > 0 ? 0.4 : 1) * (inWater(b) ? 0.5 : 1);
+    const inWaterNow = inWater(b);
+    const speedMult = (b.slowTimer > 0 ? 0.4 : 1) * (inWaterNow ? 0.5 : 1);
     const maxSpeed = baseMaxSpeed * speedMult;
 
     const moveMag = Math.hypot(mvx, mvy);
@@ -323,7 +324,7 @@ export function updateBot(b, dt) {
     if (typeof b.hullTurnVel !== 'number') b.hullTurnVel = 0;
     if (typeof b._botDriveSpeed !== 'number') b._botDriveSpeed = 0;
 
-    const hullTurnMult = (inWater(b) ? 0.7 : 1) * (b.slowTimer > 0 ? 0.5 : 1);
+    const hullTurnMult = (inWaterNow ? 0.7 : 1) * (b.slowTimer > 0 ? 0.5 : 1);
     const effectiveTurnRate = turnRate * hullTurnMult;
     const hasMove = b._unjamTimer > 0 || moveMag > 0.08;
 

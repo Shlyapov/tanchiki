@@ -3,18 +3,18 @@ import { clamp } from '../../utils.js';
 import { inWater } from './queries.js';
 
 export function applyTankDriveAndGrip(t, moveInput, turnInput, dt) {
-    
-    t._lastMoveInput = moveInput || 0;
     if (!t) return;
+    t._lastMoveInput = moveInput || 0;
     const ang = t.angle || 0;
     const fwdX = Math.cos(ang);
     const fwdY = Math.sin(ang);
     const rightX = -fwdY;
     const rightY = fwdX;
 
-    const speedMult = (t.slowTimer > 0 ? 0.4 : 1) * (inWater(t) ? 0.5 : 1);
+    const inWaterNow = inWater(t);
+    const speedMult = (t.slowTimer > 0 ? 0.4 : 1) * (inWaterNow ? 0.5 : 1);
     // Чуть спокойнее скорость поворота самого корпуса
-    const turnSpeed = ((t.hull && t.hull.turnRate) ? t.hull.turnRate : 2.0) * 0.78 * (inWater(t) ? 0.7 : 1) * (t.slowTimer > 0 ? 0.5 : 1);
+    const turnSpeed = ((t.hull && t.hull.turnRate) ? t.hull.turnRate : 2.0) * 0.78 * (inWaterNow ? 0.7 : 1) * (t.slowTimer > 0 ? 0.5 : 1);
     const maxSpeed = ((t.hull && t.hull.speed) ? t.hull.speed : 150) * speedMult;
 
     if (typeof t.hullTurnVel !== 'number') t.hullTurnVel = 0;
