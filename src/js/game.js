@@ -2,142 +2,24 @@ import { GAME_CONFIG, HULLS, GUNS } from './config.js';
 import { clamp, TAU, angleLerp } from './utils.js';
 import { parseMap } from './xml-parser.js';
 import { pointInProp, hasLOS, clampToMap, applyTankDriveAndGrip, resolveTankHullProps, propBlocksPoint, pointOutsideBoundary, collideObbVsObb } from './physics.js';
-import { fire, updateTankWeapons, updateBullets, updateBeams, updateParticles, stopTankStreamLoops, updateTankStatuses } from './combat.js';
-import { isPointBlockedForBot, updateBot } from './bots.js';
+import { fire, updateTankWeapons, updateBullets, updateBeams, updateParticles, updateTankStatuses } from './combat.js';
+import { updateBot } from './bots.js';
 import { makeTank, drawTank } from './tank.js';
 import { drawMapProp } from './render/renderProp.js';
 import { soundManager, initGameSounds } from './audio/soundManager.js';
 import { getTintedImage } from './render/assets.js';
 import { G, K, mouse, isDmMode } from './state.js';
 import { stepTurretRotation } from './geometry.js';
+import { ctx, W, H } from './core/viewport.js';
+import { isInCameraView, screenToWorld } from './core/camera.js';
+import { updateHUD } from './ui/hud.js';
+import { getAllTanksList, resolveSpawnPoint, respawnTank } from './core/spawn.js';
+import './core/input.js';
 
-// Реэкспорт для обратной совместимости, пока модули не переведены на state.js
-// и geometry.js напрямую.
-export { G, K, mouse, isDmMode, stepTurretRotation };
+// Реэкспорт для обратной совместимости, пока модули не переведены на новые модули.
+export { G, K, mouse, isDmMode, stepTurretRotation, screenToWorld, respawnTank, updateHUD };
 
-const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
 let mapBgCanvas = null;
-let W = 0,
-    H = 0;
-
-function resize() {
-    W = canvas.width = innerWidth;
-    H = canvas.height = innerHeight;
-}
-addEventListener('resize', resize);
-resize();
-
-function isFriendlySpawnTeam(team) {
-    return team === 'player' || team === 'ally';
-}
-
-function getAllTanksList() {
-    return [G.player, ...(G.allies || []), ...(G.bots || [])].filter(Boolean);
-}
-
-function isSpawnClearOfTanks(x, y, tankRadius = 24, minClearance = 40, reservedSpawns = null, ignoreTank = null) {
-    const tanks = getAllTanksList();
-    for (const t of tanks) {
-        if (ignoreTank && t === ignoreTank) continue;
-        if (!t.alive) continue;
-        const otherR = t.r || 24;
-        const safeDist = tankRadius + otherR + minClearance;
-        if (Math.hypot(t.x - x, t.y - y) < safeDist) {
-            return false;
-        }
-    }
-    if (Array.isArray(reservedSpawns)) {
-        for (const r of reservedSpawns) {
-            if (!r || typeof r.x !== 'number' || typeof r.y !== 'number') continue;
-            if (ignoreTank && r.tank === ignoreTank) continue;
-            const otherR = r.r || 24;
-            const safeDist = tankRadius + otherR + minClearance;
-            if (Math.hypot(r.x - x, r.y - y) < safeDist) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
-function collectCandidatePoints(pool, tankRadius) {
-    const pts = [];
-    const seen = new Set();
-    const addPt = (x, y) => {
-        if (typeof x !== 'number' || typeof y !== 'number') return;
-        const key = `${Math.round(x)},${Math.round(y)}`;
-        if (seen.has(key)) return;
-        seen.add(key);
-        pts.push({ x, y });
-    };
-
-    if (Array.isArray(pool)) {
-        for (const s of pool) {
-            if (s) addPt(s.x, s.y);
-        }
-    }
-
-    const mapW = (G.map && G.map.w) || 1200;
-    const mapH = (G.map && G.map.h) || 1000;
-    const step = Math.max(70, Math.round(tankRadius * 3.2));
-    for (let y = 110; y <= mapH - 110; y += step) {
-        for (let x = 110; x <= mapW - 110; x += step) {
-            addPt(x, y);
-        }
-    }
-
-    return pts;
-}
-
-function pickRandomWalkableSpawn(pool, tankRadius = 24, reservedSpawns = null, ignoreTank = null) {
-    const validPool = (Array.isArray(pool) ? pool : []).filter(
-        s => s && typeof s.x === 'number' && typeof s.y === 'number'
-    );
-    const isWalkable = (x, y) => !isPointBlockedForBot(x, y, tankRadius, 8);
-
-    const shuffledSpawns = [...validPool].sort(() => Math.random() - 0.5);
-    const clearances = [56, 28, 12, 0];
-
-    for (const pad of clearances) {
-        for (const sp of shuffledSpawns) {
-            if (isWalkable(sp.x, sp.y) && isSpawnClearOfTanks(sp.x, sp.y, tankRadius, pad, reservedSpawns, ignoreTank)) {
-                return { x: sp.x, y: sp.y };
-            }
-        }
-    }
-
-    const candidates = collectCandidatePoints(validPool, tankRadius).sort(() => Math.random() - 0.5);
-    for (const pad of [56, 28, 12, 0]) {
-        for (const pt of candidates) {
-            if (isWalkable(pt.x, pt.y) && isSpawnClearOfTanks(pt.x, pt.y, tankRadius, pad, reservedSpawns, ignoreTank)) {
-                return { x: pt.x, y: pt.y };
-            }
-        }
-    }
-
-    let bestPt = shuffledSpawns[0] || candidates[0] || { x: 200, y: 200 };
-    let bestMinDist = -1;
-    const blockers = [
-        ...getAllTanksList().filter(t => t !== ignoreTank && t.alive).map(t => ({ x: t.x, y: t.y, r: t.r || 24 })),
-        ...(Array.isArray(reservedSpawns) ? reservedSpawns.filter(r => r && r.tank !== ignoreTank) : [])
-    ];
-
-    for (const pt of candidates) {
-        if (!isWalkable(pt.x, pt.y)) continue;
-        let minD = Infinity;
-        for (const bl of blockers) {
-            const d = Math.hypot(pt.x - bl.x, pt.y - bl.y) - (tankRadius + (bl.r || 24));
-            if (d < minD) minD = d;
-        }
-        if (minD > bestMinDist) {
-            bestMinDist = minD;
-            bestPt = pt;
-        }
-    }
-
-    return { x: bestPt.x, y: bestPt.y };
-}
 
 export function getAimWorldPos() {
     const p = G.player;
@@ -173,124 +55,6 @@ export function getAimWorldPos() {
     }
 
     return { x: tx + cos * range, y: ty + sin * range }; // <--- И тут
-}
-
-function resolveSpawnPoint(team, mode, fallbackSpawn = null, tankRadius = 24, reservedSpawns = null, ignoreTank = null) {
-    const allSpawns = (G.map && Array.isArray(G.map.spawns)) ? G.map.spawns : [];
-
-    if (mode === 'dm') {
-        const picked = pickRandomWalkableSpawn(allSpawns, tankRadius, reservedSpawns, ignoreTank);
-        if (picked) return picked;
-    } else if (isFriendlySpawnTeam(team)) {
-        const friendlySpawns = allSpawns.filter(s => isFriendlySpawnTeam(s.team));
-        const pool = friendlySpawns.length > 0 ? friendlySpawns : allSpawns;
-        const picked = pickRandomWalkableSpawn(pool, tankRadius, reservedSpawns, ignoreTank);
-        if (picked) return picked;
-    } else {
-        const candidates = allSpawns.filter(s => s.team === team);
-        const pool = candidates.length > 0 ? candidates : allSpawns;
-        const picked = pickRandomWalkableSpawn(pool, tankRadius, reservedSpawns, ignoreTank);
-        if (picked) return picked;
-    }
-
-    if (fallbackSpawn && typeof fallbackSpawn.x === 'number' && typeof fallbackSpawn.y === 'number') {
-        if (isSpawnClearOfTanks(fallbackSpawn.x, fallbackSpawn.y, tankRadius, 12, reservedSpawns, ignoreTank)) {
-            return { x: fallbackSpawn.x, y: fallbackSpawn.y };
-        }
-    }
-
-    const mapW = (G.map && G.map.w) || 1200;
-    const mapH = (G.map && G.map.h) || 1000;
-    return {
-        x: 140 + Math.random() * Math.max(100, mapW - 280),
-        y: 140 + Math.random() * Math.max(100, mapH - 280)
-    };
-}
-
-addEventListener('keydown', e => { K[e.code] = true; if (e.code === 'Space') e.preventDefault(); });
-addEventListener('keyup', e => { K[e.code] = false; });
-canvas.addEventListener('mousemove', e => {
-    mouse.x = e.clientX;
-    mouse.y = e.clientY;
-});
-canvas.addEventListener('mousedown', e => { if (e.button === 0) mouse.down = true; });
-canvas.addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; });
-canvas.addEventListener('contextmenu', e => e.preventDefault());
-
-const MIN_ZOOM = 0.45;
-const MAX_ZOOM = 1.65;
-
-canvas.addEventListener('wheel', e => {
-    if (G.state !== 'playing') return;
-    e.preventDefault();
-
-    const step = e.deltaY < 0 ? 0.12 : -0.12;
-    const curTarget = G.cam.targetZoom ?? G.cam.zoom ?? 1;
-    G.cam.targetZoom = clamp(Number((curTarget + step).toFixed(3)), MIN_ZOOM, MAX_ZOOM);
-}, { passive: false });
-
-function isInCameraView(x, y, pad = 120) {
-    const z = G.cam.zoom || 1;
-    const left = G.cam.x - pad;
-    const top = G.cam.y - pad;
-    const right = G.cam.x + W / z + pad;
-    const bottom = G.cam.y + H / z + pad;
-    return x >= left && x <= right && y >= top && y <= bottom;
-}
-
-function setHudStatValue(ids, labelText, valueStr) {
-    for (const id of ids) {
-        const el = document.getElementById(id);
-        if (el) {
-            el.textContent = valueStr;
-            return;
-        }
-    }
-    const hud = document.getElementById('hud');
-    if (!hud) return;
-    const nodes = hud.querySelectorAll('div, span, p, td, strong, b');
-    for (const el of nodes) {
-        if (el.children.length === 0 && el.textContent) {
-            const clean = el.textContent.trim().toUpperCase().replace('Ё', 'Е');
-            if (clean === labelText) {
-                const next = el.nextElementSibling;
-                if (next) {
-                    next.textContent = valueStr;
-                    return;
-                }
-            }
-        }
-    }
-}
-
-export function updateHUD() {
-    const p = G.player;
-    if (!p) return;
-
-    const sec = Math.max(0, Math.ceil(G.timeLeft || 0));
-    const mm = String(Math.floor(sec / 60)).padStart(2, '0');
-    const ss = String(sec % 60).padStart(2, '0');
-    
-    const timeTxt = document.getElementById('timeTxt');
-    if (timeTxt) timeTxt.textContent = `${mm}:${ss}`;
-
-    const scoreTxt = document.getElementById('scoreTxt');
-    if (scoreTxt) {
-        if (isDmMode()) {
-            scoreTxt.textContent = `${G.kills || 0} : ${G.deaths || 0}`; // В DM показываем личный счет
-        } else {
-            scoreTxt.textContent = `${G.scorePlayer || 0} : ${G.scoreEnemy || 0}`;
-        }
-    }
-
-    const killsTxt = document.getElementById('killsTxt');
-    if (killsTxt) killsTxt.textContent = G.kills || 0;
-
-    const deathsTxt = document.getElementById('deathsTxt');
-    if (deathsTxt) deathsTxt.textContent = G.deaths || 0;
-
-    const gunTxt = document.getElementById('gunTxt');
-    if (gunTxt) gunTxt.textContent = p.hull.name + ' · ' + p.gun.name;
 }
 
 function updatePlayer(dt) {
@@ -1104,24 +868,6 @@ export function update(dt) {
        G.cam.y = p.y - (H / z) * 0.5;
     }
     G.shake = Math.max(0, G.shake - 40 * dt);
-}
-
-export function screenToWorld(sx, sy) {
-    const z = G.cam.zoom || 1;
-    //const hudScale = clamp(Math.pow(1 / z, 0.8), 0.65, 1.85);
-    return {
-        x: G.cam.x + sx / z,
-        y: G.cam.y + sy / z
-    };
-}
-
-export function respawnTank(t, extraReserved = null) {
-    stopTankStreamLoops(t);
-    const sp = resolveSpawnPoint(t.team, G.mode, null, t.r || 24, extraReserved, t);
-    const fresh = makeTank(sp.x, sp.y, t.team, t.hullId, t.gunId);
-    Object.assign(t, fresh);
-    t.spawnTimer = 1.2;
-    t.respawnTimer = 0;
 }
 
 export function startGame(mapXml, hullId, gunId, mode) {
