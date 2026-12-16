@@ -1,17 +1,46 @@
-export const MAPS_MANIFEST = [
-    { id: 'arena', name: 'Арена', url: './maps/arena.xml', mapType: 1 },
-    { id: 'labyrinth', name: 'Лабиринт', url: './maps/labyrinth.xml'},
-    { id: 'crossing', name: 'Переправа', url: './maps/crossing.xml', mapType: 0 },
-    { id: 'railyard', name: 'Депо', url: './maps/railyard.xml', mapType: 0 },
-    { id: 'swamp_island', name: 'Остров', url: './maps/swamp_island.xml'},
-    { id: 'promzone', name: 'Промзона', url: './maps/promzone.xml', mapType: 0 },
-    { id: 'citadel', name: 'Цитадель', url: './maps/citadel.xml' },
-    { id: 'outpost', name: 'Аванпост', url: './maps/outpost.xml', mapType: 0 },
-    { id: 'quarry', name: 'Карьер', url: './maps/quarry.xml', mapType: 0 },
-    { id: 'harbor', name: 'Гавань', url: './maps/harbor.xml' },
-    { id: 'maze', name: 'Лабиринт 2', url: './maps/maze.xml' },
-    { id: 'sectioned_complex', name: 'Секционный комплекс', url: './maps/sectioned_complex.xml', mapType: 2 },
-    { id: 'refinery', name: 'НПЗ', url: './maps/refinery.xml', mapType: 0 },
-    { id: 'border_crossing', name: 'КПЗ', url: './maps/border_crossing.xml', mapType: 0 },
-    { id: 'ruined_city', name: 'Город', url: './maps/ruined_city.xml', mapType: 2 }
-];
+// Переопределения названий и типов для известных карт
+const MAP_OVERRIDES = {
+    arena: { name: 'Арена', mapType: 1 },
+    sectioned_complex: { name: 'Улица', mapType: 1 },
+    ring: { name: 'Кольцо', mapType: 1 },
+    ruined_city: { name: 'Город', mapType: 1 }
+};
+
+// ?raw без eager: true — Vite собирает только список имён файлов, не пытаясь парсить XML как JS/JSX
+const mapFiles = import.meta.glob('/public/maps/*.xml', { query: '?raw', import: 'default' });
+
+function createMapTemplate(id) {
+    const fallbackName = id
+        .split('_')
+        .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(' ');
+
+    return {
+        id,
+        name: fallbackName,
+        url: `./maps/${id}.xml`,
+        mapType: 0
+    };
+}
+
+const detectedEntries = Object.keys(mapFiles).map((filePath) => {
+    const match = filePath.match(/\/([^/]+)\.xml$/i);
+    const id = match ? match[1] : filePath;
+    const baseTemplate = createMapTemplate(id);
+    const override = MAP_OVERRIDES[id] || {};
+
+    return {
+        ...baseTemplate,
+        ...override
+    };
+});
+
+const knownOrder = Object.keys(MAP_OVERRIDES);
+export const MAPS_MANIFEST = detectedEntries.sort((a, b) => {
+    const idxA = knownOrder.indexOf(a.id);
+    const idxB = knownOrder.indexOf(b.id);
+    if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+    if (idxA !== -1) return -1;
+    if (idxB !== -1) return 1;
+    return a.id.localeCompare(b.id);
+});

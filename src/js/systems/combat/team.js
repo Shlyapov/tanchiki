@@ -13,6 +13,16 @@ export function isSameTeam(a, b) {
 
 export function canDamageTank(attackerOrTeam, target) {
     if (!target || !target.alive || target.dead || target.spawnTimer > 0) return false;
+
+    // Разрешаем Рикошету попадать в своего владельца после хотя бы одного отскока от стены
+    const isBouncedRicochetSelf = Boolean(
+    attackerOrTeam &&
+    typeof attackerOrTeam === 'object' &&
+    attackerOrTeam.owner === target &&
+    attackerOrTeam._hasBounced
+    );
+    if (isBouncedRicochetSelf) return true;
+
     const source = (attackerOrTeam && attackerOrTeam.owner) ? attackerOrTeam.owner : attackerOrTeam;
     if (isFreeForAll()) {
         if (typeof source === 'object' && source && source === target) {

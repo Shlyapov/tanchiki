@@ -1,7 +1,7 @@
 import { GAME_CONFIG, HULLS, GUNS } from './config.js';
 import { clamp, angleLerp } from './utils.js';
 import { parseMap } from './xml-parser.js';
-import { hasLOS, clampToMap, applyTankDriveAndGrip, resolveTankHullProps, collideObbVsObb } from './physics.js';
+import { hasLOS, clampToMap, applyTankDriveAndGrip, resolveTankHullProps, collideObbVsObb, getHullCornersWorld, getHullMomentOfInertia } from './physics.js';
 import { fire, updateTankWeapons, updateBullets, updateBeams, updateParticles, updateTankStatuses } from './combat.js';
 import { updateBot } from './bots.js';
 import { makeTank } from './tank.js';
@@ -186,45 +186,208 @@ function updatePlayer(dt) {
     if (K['Space'] || K['KeyF'] || mouse.down) fire(p);
 }
 
+function getObbContactPoint(a, b, hwA, hhA, hwB, hhB) {
+    const contacts = [];
+
+    const collectCornersOfAgainst = (src, target, thw, thh) => {
+        const corners = getHullCornersWorld(src);
+        const ang = -(target.angle || 0);
+        const cos = Math.cos(ang);
+        const sin = Math.sin(ang);
+
+        for (const c of corners) {
+            const dx = c.x - target.x;
+            const dy = c.y - target.y;
+            const lx = dx * cos - dy * sin;
+            const ly = dx * sin + dy * cos;
+            const penX = thw - Math.abs(lx);
+            const penY = thh - Math.abs(ly);
+            if (penX > -0.5 && penY > -0.5) {
+                contacts.push({ x: c.x, y: c.y, depth: Math.min(penX, penY) });
+            }
+        }
+    };
+
+    collectCornersOfAgainst(a, b, hwB, hhB);
+    collectCornersOfAgainst(b, a, hwA, hhA);
+
+    if (contacts.length === 0) {
+        return { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
+    }
+
+    // Находим максимальную глубину проникновения
+    let maxDepth = -Infinity;
+    for (const pt of contacts) {
+        if (pt.depth > maxDepth) maxDepth = pt.depth;
+    }
+
+    // Усредняем ТОЛЬКО те точки, которые находятся на той же глубине (допуск 0.35px)
+    let sumX = 0, sumY = 0, count = 0;
+    for (const pt of contacts) {
+        if (pt.depth >= maxDepth - 0.35) {
+            sumX += pt.x;
+            sumY += pt.y;
+            count++;
+        }
+    }
+
+    return { x: sumX / count, y: sumY / count };
+}
+
 function separateOverlappingTanks(tanks) {
     for (let iter = 0; iter < 2; iter++) {
         for (let i = 0; i < tanks.length; i++) {
             for (let j = i + 1; j < tanks.length; j++) {
                 const a = tanks[i], b = tanks[j];
-                
+                if (!a || !b || !a.alive || !b.alive || a.dead || b.dead) continue;
+
                 const dx = b.x - a.x;
                 const dy = b.y - a.y;
                 const d = Math.hypot(dx, dy);
-                const minRad = (a.r || 24) + (b.r || 24) + 10;
-                
-                if (d > minRad) continue; 
+                const minRad = (a.r || 24) + (b.r || 24) + 12;
+                if (d > minRad) continue;
 
-                const hwA = (a.hull.w || 40) / 2;
-                const hhA = (a.hull.h || 30) / 2;
-                const hwB = (b.hull.w || 40) / 2;
-                const hhB = (b.hull.h || 30) / 2;
+                const hwA = (a.hull?.w || 40) * 0.5;
+                const hhA = (a.hull?.h || 30) * 0.5;
+                const hwB = (b.hull?.w || 40) * 0.5;
+                const hhB = (b.hull?.h || 30) * 0.5;
 
                 const hit = collideObbVsObb(
-                    a.x, a.y, hwA, hhA, a.angle,
-                    b.x, b.y, hwB, hhB, b.angle
+                    a.x, a.y, hwA, hhA, a.angle || 0,
+                    b.x, b.y, hwB, hhB, b.angle || 0
                 );
+                if (!hit) continue;
 
-                if (hit) {
-                    // ОГРАНИЧИВАЕМ СДВИГ, чтобы не было телепортации
-                    const maxPush = 0.5; 
-                    const push = Math.min(hit.overlap / 2, -maxPush); 
-                    
-                    a.x -= hit.nx * push;
-                    a.y -= hit.ny * push;
-                    b.x += hit.nx * push;
-                    b.y += hit.ny * push;
+                const rawWA = (a.hull && typeof a.hull.weight === 'number') ? Math.max(0.2, a.hull.weight) : 1.0;
+                const rawWB = (b.hull && typeof b.hull.weight === 'number') ? Math.max(0.2, b.hull.weight) : 1.0;
+                const wA = Math.pow(rawWA, 1.25);
+                const wB = Math.pow(rawWB, 1.25);
 
-                    // Гасим скорость, чтобы они не отскакивали как мячики
-                    if (a.vx || a.vy) {
-                        a.vx *= .9; a.vy *= .9;
+                const invMassA = 1 / wA;
+                const invMassB = 1 / wB;
+                const totalInvMass = invMassA + invMassB;
+
+                // 1. Позиционное разведение без джиттера
+                const slop = 0.25;
+                const pen = Math.max(0, hit.overlap - slop);
+                if (pen > 0) {
+                    const correction = Math.min(pen * 0.45, 6);
+                    a.x += hit.nx * correction * (invMassA / totalInvMass);
+                    a.y += hit.ny * correction * (invMassA / totalInvMass);
+                    b.x -= hit.nx * correction * (invMassB / totalInvMass);
+                    b.y -= hit.ny * correction * (invMassB / totalInvMass);
+                }
+
+                // 2. Линейный импульс считаем ТОЛЬКО по поступательной скорости центров (без прыжков при развороте на месте)
+                const rvx = (a.vx || 0) - (b.vx || 0);
+                const rvy = (a.vy || 0) - (b.vy || 0);
+                const velAlongNormal = rvx * hit.nx + rvy * hit.ny;
+
+                if (velAlongNormal < 0) {
+                    const normalImpulse = (-velAlongNormal) / totalInvMass;
+                    const impX = normalImpulse * hit.nx;
+                    const impY = normalImpulse * hit.ny;
+
+                    a.vx = (a.vx || 0) + impX * invMassA;
+                    a.vy = (a.vy || 0) + impY * invMassA;
+                    b.vx = (b.vx || 0) - impX * invMassB;
+                    b.vy = (b.vy || 0) - impY * invMassB;
+
+                    // 3. Плавный и стабильный разворот при упоре в угол (без рывков и джиттера)
+                    const tangX = -hit.ny;
+                    const tangY = hit.nx;
+                    const velAlongTang = rvx * tangX + rvy * tangY;
+                    const frictionCoef = 0.3;
+                    const jt = clamp((-velAlongTang / totalInvMass) * frictionCoef, -Math.abs(normalImpulse) * frictionCoef, Math.abs(normalImpulse) * frictionCoef);
+
+                    a.vx += jt * invMassA * tangX;
+                    a.vy += jt * invMassA * tangY;
+                    b.vx -= jt * invMassB * tangX;
+                    b.vy -= jt * invMassB * tangY;
+
+                    if (Math.abs(normalImpulse) > 2) {
+                        a._pushedCoastTimer = Math.max(a._pushedCoastTimer || 0, 0.55);
+                        b._pushedCoastTimer = Math.max(b._pushedCoastTimer || 0, 0.55);
                     }
-                    if (b.vx || b.vy) {
-                        b.vx *= .9; b.vy *= .9;
+                }
+
+                if (iter === 0) {
+                    const aPushAlign = (Math.cos(a.angle || 0) * (a._lastMoveInput || 0)) * (-hit.nx)
+                                     + (Math.sin(a.angle || 0) * (a._lastMoveInput || 0)) * (-hit.ny);
+                    const bPushAlign = (Math.cos(b.angle || 0) * (b._lastMoveInput || 0)) * (hit.nx)
+                                     + (Math.sin(b.angle || 0) * (b._lastMoveInput || 0)) * (hit.ny);
+
+                    const massRatioA = invMassA / totalInvMass;
+                    const massRatioB = invMassB / totalInvMass;
+
+                    // Непрерывная передача тяги при плотном толкании
+                    if (aPushAlign > 0.2) {
+                        const pushAccel = 220 * aPushAlign * massRatioB * (1 / 60);
+                        b.vx = (b.vx || 0) - hit.nx * pushAccel;
+                        b.vy = (b.vy || 0) - hit.ny * pushAccel;
+                        b._pushedCoastTimer = Math.max(b._pushedCoastTimer || 0, 0.35);
+                        b._evadePusherTimer = 0.45;
+                        b._pusherX = a.x;
+                        b._pusherY = a.y;
+                        a._pushingTankTimer = 0.25;
+                    }
+                    if (bPushAlign > 0.2) {
+                        const pushAccel = 220 * bPushAlign * massRatioA * (1 / 60);
+                        a.vx = (a.vx || 0) + hit.nx * pushAccel;
+                        a.vy = (a.vy || 0) + hit.ny * pushAccel;
+                        a._pushedCoastTimer = Math.max(a._pushedCoastTimer || 0, 0.35);
+                        a._evadePusherTimer = 0.45;
+                        a._pusherX = b.x;
+                        a._pusherY = b.y;
+                        b._pushingTankTimer = 0.25;
+                    }
+
+                    // Плавный разворот при упоре в угол
+                    const cp = getObbContactPoint(a, b, hwA, hhA, hwB, hhB);
+                    const rAx = cp.x - a.x;
+                    const rAy = cp.y - a.y;
+                    const rBx = cp.x - b.x;
+                    const rBy = cp.y - b.y;
+
+                    const rawLeverA = (rAx * hit.ny - rAy * hit.nx) / Math.max(14, hwA);
+                    const rawLeverB = -(rBx * hit.ny - rBy * hit.nx) / Math.max(14, hwB);
+                    const leverA = (rAx * hit.ny - rAy * hit.nx) / Math.max(14, hwA);
+                    const leverB = -(rBx * hit.ny - rBy * hit.nx) / Math.max(14, hwB);
+
+                    const closingSpeed = Math.max(0, -velAlongNormal);
+                    const aDriving = Math.abs(a._lastMoveInput || 0) > 0.05 || Math.abs(a._lastTurnInput || 0) > 0.05;
+                    const bDriving = Math.abs(b._lastMoveInput || 0) > 0.05 || Math.abs(b._lastTurnInput || 0) > 0.05;
+                    const basePush = (aDriving || bDriving) ? 0.75 : 0.0;
+                    const pressure = clamp(Math.max(basePush, closingSpeed / 80), 0, 1.3);
+
+                    if (pressure > 0.001) {
+                        const aIsPushing = aPushAlign > bPushAlign + 0.15;
+                        const bIsPushing = bPushAlign > aPushAlign + 0.15;
+
+                        const gripMultA = aIsPushing ? 0.2 : (bIsPushing ? 1.5 : 0.85);
+                        const gripMultB = bIsPushing ? 0.2 : (aIsPushing ? 1.5 : 0.85);
+
+                        const capA = ((a.hull && a.hull.turnRate) ? a.hull.turnRate : 2.0) * 1.15;
+                        const capB = ((b.hull && b.hull.turnRate) ? b.hull.turnRate : 2.0) * 1.15;
+
+                        const targetOmegaA = clamp(leverA * pressure * massRatioA * gripMultA * 5.0, -capA, capA);
+                        const targetOmegaB = clamp(leverB * pressure * massRatioB * gripMultB * 5.0, -capB, capB);
+
+                        if (!(Math.abs(a._lastTurnInput || 0) > 0.05 && (a.hullTurnVel || 0) * targetOmegaA < 0)) {
+                            a.hullTurnVel = (a.hullTurnVel || 0) + (targetOmegaA - (a.hullTurnVel || 0)) * 0.25;
+                            if (Math.abs(targetOmegaA) > 0.08) a._pushedCoastTimer = Math.max(a._pushedCoastTimer || 0, 0.25);
+                        }
+                        if (!(Math.abs(b._lastTurnInput || 0) > 0.05 && (b.hullTurnVel || 0) * targetOmegaB < 0)) {
+                            b.hullTurnVel = (b.hullTurnVel || 0) + (targetOmegaB - (b.hullTurnVel || 0)) * 0.25;
+                            if (Math.abs(targetOmegaB) > 0.08) b._pushedCoastTimer = Math.max(b._pushedCoastTimer || 0, 0.25);
+                        }
+                    }
+                }
+
+                // Синхронизируем скорость бота, чтобы ИИ не перезаписывал полученный импульс
+                for (const tank of [a, b]) {
+                    if (typeof tank._botDriveSpeed === 'number') {
+                        tank._botDriveSpeed = tank.vx * Math.cos(tank.angle || 0) + tank.vy * Math.sin(tank.angle || 0);
                     }
                 }
             }

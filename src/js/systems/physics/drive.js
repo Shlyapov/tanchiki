@@ -5,6 +5,7 @@ import { inWater } from './queries.js';
 export function applyTankDriveAndGrip(t, moveInput, turnInput, dt) {
     if (!t) return;
     t._lastMoveInput = moveInput || 0;
+    t._lastTurnInput = turnInput || 0;
     const ang = t.angle || 0;
     const fwdX = Math.cos(ang);
     const fwdY = Math.sin(ang);
@@ -37,11 +38,27 @@ export function applyTankDriveAndGrip(t, moveInput, turnInput, dt) {
     let vFwd = (t.vx || 0) * fwdX + (t.vy || 0) * fwdY;
     let vSide = (t.vx || 0) * rightX + (t.vy || 0) * rightY;
 
-    const revMult = (moveInput || 0) < 0 ? 1.0 : 1.0;
-    const targetFwd = (moveInput || 0) * maxSpeed * revMult;
-    // Меньшее ускорение — танк набирает скорость плавнее и тяжелее
-    const accelRate = (moveInput || 0) !== 0 ? maxSpeed * 1.35 : maxSpeed * 1.45;
-    vFwd += clamp(targetFwd - vFwd, -accelRate * dt, accelRate * dt);
+    if (t._pushedCoastTimer > 0) {
+        t._pushedCoastTimer = Math.max(0, t._pushedCoastTimer - dt);
+    }
+
+    const input = moveInput || 0;
+    const targetFwd = input * maxSpeed;
+    // Если танк недавно толкнули и он не жмёт тормоз в противоположную сторону — снижаем торможение в 4 раза
+    const isBrakingOpposite = (input > 0 && vFwd < -5) || (input < 0 && vFwd > 5);
+    const coastingFromPush = (t._pushedCoastTimer > 0) && !isBrakingOpposite;
+    const accelRate = coastingFromPush
+        ? maxSpeed * 0.35
+        : (input !== 0 ? maxSpeed * 1.35 : maxSpeed * 1.45);
+
+    const pushedFasterForward = input > 0 && vFwd > targetFwd;
+    const pushedFasterReverse = input < 0 && vFwd < targetFwd;
+
+    if (pushedFasterForward || pushedFasterReverse) {
+        vFwd *= Math.exp(-1.1 * dt);
+    } else {
+        vFwd += clamp(targetFwd - vFwd, -accelRate * dt, accelRate * dt);
+    }
 
     const gripRate = (t._recoilGripTimer > 0) ? 6.5 : 3.4;
     if (t._recoilGripTimer > 0) {

@@ -35,7 +35,7 @@ export function findIsidaHealTarget(b) {
             : hasLOS(b.x, b.y, a.x, a.y);
         const hpRatio = a.hp / maxHp;
 
-        const score = dist * (los ? 0.6 : 1.1) + hpRatio * 550;
+        const score = dist * (los ? 0.6 : 1.1) + hpRatio * 150;
         if (score < bestScore) {
             bestScore = score;
             bestAlly = a;

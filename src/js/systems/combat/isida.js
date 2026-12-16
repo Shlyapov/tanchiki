@@ -18,7 +18,7 @@ export function isIsidaTargetStillValid(t, cand, kind) {
     const dist = Math.hypot(dx, dy);
 
     if (dist > range + cand.r) return false;
-    if (kind === 'heal' && (!isSameTeam(t, cand) || !needsHealing(cand))) return false;
+    if (kind === 'heal' && (!isSameTeam(t, cand) || !needsHealing(cand, t))) return false;
     if (kind === 'drain' && !canDamageTank(t, cand)) return false;
 
     const ang = Math.atan2(dy, dx);
@@ -30,66 +30,76 @@ export function findIsidaTarget(t) {
     const g = t.gun;
     const range = g.range || 180;
     const cone = g.beamCone || 0.42;
-    const isFriendlyTeam = !isFreeForAll() && (t.team === 'player' || t.team === 'ally');
-    const alliesList = isFriendlyTeam
-        ? [...new Set([G.player, ...(G.allies || [])].filter(Boolean))]
-        : [];
+    const allTanks = [...new Set([G.player, ...(G.allies || []), ...(G.bots || [])].filter(Boolean))];
+
+    const alliesList = isFreeForAll()
+        ? []
+        : allTanks.filter(x => x !== t && isSameTeam(t, x));
+
     const enemiesList = isFreeForAll()
-        ? [G.player, ...(G.bots || []), ...(G.allies || [])].filter(x => x && x !== t)
-        : (isFriendlyTeam ? (G.bots || []) : [G.player, ...(G.allies || [])]);
+        ? allTanks.filter(x => x !== t)
+        : allTanks.filter(x => x !== t && !isSameTeam(t, x));
+
+    // Бот с HP < 50% ставит атаку (вампиризм) выше лечения союзников
+    const prioritizeCombat = (t !== G.player) && ((t.hp / (t.maxHp || 100)) < 0.5);
 
     if (t._isidaLockedTarget && isIsidaTargetStillValid(t, t._isidaLockedTarget, t._isidaLockedKind)) {
-        return { tank: t._isidaLockedTarget, kind: t._isidaLockedKind };
+        // Если у бота стало мало HP и он держит луч на союзнике — разрешаем переключиться на врага
+        if (!(prioritizeCombat && t._isidaLockedKind === 'heal' && enemiesList.length > 0)) {
+            return { tank: t._isidaLockedTarget, kind: t._isidaLockedKind };
+        }
     }
     t._isidaLockedTarget = null;
     t._isidaLockedKind = null;
 
-    let best = null;
-    let bestScore = Infinity;
-
-    // Сначала ищем союзников, которым действительно нужна помощь
-    for (const cand of alliesList) {
-        if (!cand || cand === t || !cand.alive || cand.dead || cand.spawnTimer > 0) continue;
-        if (!isSameTeam(t, cand) || !needsHealing(cand)) continue;
-        const dx = cand.x - t.x,
-            dy = cand.y - t.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist > range + cand.r) continue;
-        const ang = Math.atan2(dy, dx);
-        const diff = angleDiff(t.turretAngle, ang);
-        if (diff <= cone && hasMapLineOfSight(t.x, t.y, cand.x, cand.y)) {
-            const score = dist + diff * 140;
-            if (score < bestScore) {
-                bestScore = score;
-                best = { tank: cand, kind: 'heal' };
+    const findBestHeal = () => {
+        let best = null;
+        let bestScore = Infinity;
+        for (const cand of alliesList) {
+            if (!cand || cand === t || !cand.alive || cand.dead || cand.spawnTimer > 0) continue;
+            if (!isSameTeam(t, cand) || !needsHealing(cand, t)) continue;
+            const dx = cand.x - t.x,
+                dy = cand.y - t.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > range + cand.r) continue;
+            const ang = Math.atan2(dy, dx);
+            const diff = angleDiff(t.turretAngle, ang);
+            if (diff <= cone && hasMapLineOfSight(t.x, t.y, cand.x, cand.y)) {
+                const score = dist + diff * 140;
+                if (score < bestScore) {
+                    bestScore = score;
+                    best = { tank: cand, kind: 'heal' };
+                }
             }
         }
-    }
-
-    // Если нашли цель для лечения, возвращаем её
-    if (best) {
-        t._isidaLockedTarget = best.tank;
-        t._isidaLockedKind = best.kind;
         return best;
-    }
+    };
 
-    // Ищем врагов для атаки
-    for (const cand of enemiesList) {
-        if (!canDamageTank(t, cand)) continue;
-        const dx = cand.x - t.x,
-            dy = cand.y - t.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist > range + cand.r) continue;
-        const ang = Math.atan2(dy, dx);
-        const diff = angleDiff(t.turretAngle, ang);
-        if (diff <= cone && hasMapLineOfSight(t.x, t.y, cand.x, cand.y)) {
-            const score = dist + diff * 160;
-            if (score < bestScore) {
-                bestScore = score;
-                best = { tank: cand, kind: 'drain' };
+    const findBestDrain = () => {
+        let best = null;
+        let bestScore = Infinity;
+        for (const cand of enemiesList) {
+            if (!canDamageTank(t, cand)) continue;
+            const dx = cand.x - t.x,
+                dy = cand.y - t.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > range + cand.r) continue;
+            const ang = Math.atan2(dy, dx);
+            const diff = angleDiff(t.turretAngle, ang);
+            if (diff <= cone && hasMapLineOfSight(t.x, t.y, cand.x, cand.y)) {
+                const score = dist + diff * 160;
+                if (score < bestScore) {
+                    bestScore = score;
+                    best = { tank: cand, kind: 'drain' };
+                }
             }
         }
-    }
+        return best;
+    };
+
+    const best = prioritizeCombat
+        ? (findBestDrain() || findBestHeal())
+        : (findBestHeal() || findBestDrain());
 
     if (best) {
         t._isidaLockedTarget = best.tank;
@@ -169,6 +179,10 @@ export function updateIsida(t, dt, active = null) {
         const actualDealt = Math.max(0, prevHp - target.hp);
         const leechAmt = actualDealt * (g.leechRatio ?? 0.5);
         healTank(t, leechAmt, true);
+        const cleanse = 0.025 + actualDealt * dt;
+        if (t.heatProgress > 0) t.heatProgress = Math.max(0, t.heatProgress - cleanse);
+        if (t.freezeProgress > 0) t.freezeProgress = Math.max(0, t.freezeProgress - cleanse);
+        if (Math.random() < 0.22) spawnHealPlus(t);
     }
 
     const dx = target.x - mx;

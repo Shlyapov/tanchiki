@@ -5,6 +5,7 @@ import { buildRicochetPreview } from '../combat.js';
 import { screenToWorld } from '../core/camera.js';
 import { W, H } from '../core/viewport.js';
 import { normAngle } from '../geometry.js';
+import { getTankPalette } from '../tank.js';
 
 // Отступ от края экрана, чтобы кружок/«мушки» целиком оставались в кадре.
 const AIM_SCREEN_MARGIN = 30;
@@ -181,7 +182,7 @@ export function drawAimIndicator(c, dt = 1 / 60) {
     const angleError = Math.abs(normAngle(desiredAngle - p.turretAngle));
     const maxSpreadAngle = 1.0;
     const alignment = clamp(1 - angleError / maxSpreadAngle, 0, 1);
-    const isAligned = angleError <= 0.06;
+    const isAligned = angleError <= 0.1;
 
     const aimDist = Math.max(40, Math.hypot(aim.x - tx, aim.y - ty));
     const turretDirX = Math.cos(p.turretAngle);
@@ -238,9 +239,9 @@ export function drawAimIndicator(c, dt = 1 / 60) {
     // Отдельно: попадает ли под маркер желаемого направления (под курсор).
     const targetOnEnemy = Boolean(G.mouseAim)
         && enemies.some(e => Math.hypot(e.x - aim.x, e.y - aim.y) <= e.r + 14);
-
+    const pal = getTankPalette(p);
     const statusColor = isAligned
-        ? (onEnemy ? '#ff2e2e' : '#7bc8ff')
+        ? (onEnemy ? '#ff2e2e' : pal.teamTag)
         : (alignment > 0.55 ? '#ffd467' : '#ffa76d');
 
     c.save();

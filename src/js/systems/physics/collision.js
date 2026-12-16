@@ -107,46 +107,88 @@ export function resolveTankHullProps(t) {
 }
 
 export function clampToMap(t) {
-    const poly = G.map && G.map.boundary;
-    const r = t.r || 24;
+    if (!t || !G.map) return;
 
+    const poly = G.map.boundary;
+    const mapW = G.map.w || 2000;
+    const mapH = G.map.h || 1500;
+
+    // Если у карты есть полигональная граница — решаем столкновение по самому глубокому углу (без двойного удара)
     if (poly && poly.length >= 3) {
         const corners = getHullCornersWorld(t);
-        for (const c of corners) {
-            if (!pointInPolygon(c.x, c.y, poly)) {
-                let bestPt = null;
-                let bestNx = 0;
-                let bestNy = 0;
-                let bestDist = Infinity;
+        let deepestCorner = null;
+        let bestNx = 0;
+        let bestNy = 0;
+        let maxPen = 0;
 
-                for (let i = 0; i < poly.length; i++) {
-                    const a = poly[i];
-                    const b = poly[(i + 1) % poly.length];
-                    const cp = closestPointOnSegment(c.x, c.y, a.x, a.y, b.x, b.y);
-                    const d = Math.hypot(c.x - cp.x, c.y - cp.y);
-                    const edx = b.x - a.x;
-                    const edy = b.y - a.y;
-                    const elen = Math.hypot(edx, edy) || 1;
-                    let nx = -edy / elen;
-                    let ny = edx / elen;
-                    if (!pointInPolygon(cp.x + nx * 2, cp.y + ny * 2, poly)) {
-                        nx = -nx;
-                        ny = -ny;
-                    }
-                    if (d < bestDist) {
-                        bestDist = d;
-                        bestPt = cp;
-                        bestNx = nx;
-                        bestNy = ny;
-                    }
+        for (const c of corners) {
+            if (pointInPolygon(c.x, c.y, poly)) continue;
+
+            let edgeNx = 0;
+            let edgeNy = 0;
+            let minEdgeDist = Infinity;
+
+            for (let i = 0; i < poly.length; i++) {
+                const a = poly[i];
+                const b = poly[(i + 1) % poly.length];
+                const cp = closestPointOnSegment(c.x, c.y, a.x, a.y, b.x, b.y);
+                const d = Math.hypot(c.x - cp.x, c.y - cp.y);
+
+                const edx = b.x - a.x;
+                const edy = b.y - a.y;
+                const elen = Math.hypot(edx, edy) || 1;
+                let nx = -edy / elen;
+                let ny = edx / elen;
+                if (!pointInPolygon(cp.x + nx * 2, cp.y + ny * 2, poly)) {
+                    nx = -nx;
+                    ny = -ny;
                 }
-                if (bestPt) {
-                    applyContactImpulseAndTorque(t, c.x, c.y, bestNx, bestNy, bestDist + 1);
+
+                if (d < minEdgeDist) {
+                    minEdgeDist = d;
+                    edgeNx = nx;
+                    edgeNy = ny;
                 }
             }
+
+            if (minEdgeDist > maxPen && minEdgeDist < Infinity) {
+                maxPen = minEdgeDist;
+                deepestCorner = c;
+                bestNx = edgeNx;
+                bestNy = edgeNy;
+            }
         }
+
+        // Применяем импульс и поворот ТОЛЬКО ОДИН РАЗ для самого глубокого угла (без +1, чтобы не прыгало)
+        if (deepestCorner && maxPen > 0.05) {
+            applyContactImpulseAndTorque(t, deepestCorner.x, deepestCorner.y, bestNx, bestNy, maxPen);
+        }
+        return;
     }
 
-    t.x = clamp(t.x, r, G.map.w - r);
-    t.y = clamp(t.y, r, G.map.h - r);
+    // Фоллбек для прямоугольных карт без polygon boundary: проверяем углы OBB против 4 границ карты
+    const walls = [
+        { nx: 1, ny: 0, getPen: c => -c.x },               // Левая стена (x = 0)
+        { nx: -1, ny: 0, getPen: c => c.x - mapW },        // Правая стена (x = mapW)
+        { nx: 0, ny: 1, getPen: c => -c.y },               // Верхняя стена (y = 0)
+        { nx: 0, ny: -1, getPen: c => c.y - mapH }         // Нижняя стена (y = mapH)
+    ];
+
+    const corners = getHullCornersWorld(t);
+    for (const w of walls) {
+        let deepestCorner = null;
+        let maxPen = 0;
+
+        for (const c of corners) {
+            const pen = w.getPen(c);
+            if (pen > maxPen) {
+                maxPen = pen;
+                deepestCorner = c;
+            }
+        }
+
+        if (deepestCorner && maxPen > 0.05) {
+            applyContactImpulseAndTorque(t, deepestCorner.x, deepestCorner.y, w.nx, w.ny, maxPen);
+        }
+    }
 }

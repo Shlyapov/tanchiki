@@ -63,38 +63,35 @@ export function applyGunRecoil(t, turretAngle, force, torqueScale = 0.75) {
     const rightX = -fwdY;
     const rightY = fwdX;
 
-    // Отдача в направлении ствола, с учётом массы танка
-    const normWeight = getNormalizedHullWeight(t);
-    const invMass = 1 / (normWeight * 2.0);
+    // Используем реальный weight корпуса из config.js (усиливаем контраст между лёгкими и тяжёлыми)
+    const rawWeight = (t.hull && typeof t.hull.weight === 'number') ? Math.max(0.25, t.hull.weight) : 1.0;
+    const effectiveMass = Math.pow(rawWeight, 1.25);
+    const invMass = 1 / (effectiveMass * 1.6);
 
     // Вдоль гусениц — откат по инерции, поперёк — сцепление гусениц гасит боковой снос
     const lateralResist = 0.3;
     const dvFwd = recX * fwdX + recY * fwdY;
     const dvSide = recX * rightX + recY * rightY;
 
-    // Каждая компонента импульса проецируется на свою ось корпуса
     t.vx += (fwdX * dvFwd + rightX * dvSide * lateralResist) * invMass;
     t.vy += (fwdY * dvFwd + rightY * dvSide * lateralResist) * invMass;
 
     t._recoilGripTimer = 0.18;
+    // Даём лёгкому корпусу откатиться по инерции, вместо мгновенного торможения двигателем
+    if (f * invMass > 15) {
+        t._pushedCoastTimer = Math.max(t._pushedCoastTimer || 0, 0.28);
+    }
 
-    // Расчет момента импульса для вращения корпуса
-    const { hw } = getTankHullExtents(t);
-    // Позиция точки приложения силы отдачи (на стволе)
-    const recoilPointX = t.x + Math.cos(gunAng) * (hw * 0.45); 
-    const recoilPointY = t.y + Math.sin(gunAng) * (hw * 0.45);
-    
-    // Вектор от центра танка к точке приложения силы
-    const rx = recoilPointX - t.x;
-    const ry = recoilPointY - t.y;
-    
+    // Точка приложения силы — реальная позиция башни (turretOffsetX), чтобы при выстреле вбок корпус разворачивало!
+    const offX = (t.hull && t.hull.turretOffsetX) ? t.hull.turretOffsetX : 0;
+    const rx = fwdX * offX;
+    const ry = fwdY * offX;
+
     const invInertia = 1 / getHullMomentOfInertia(t);
-    // Момент импульса: перекрёстное произведение радиус-вектора и силы
-    const torqueImpulse = (rx * recY - ry * recX) * invInertia * torqueScale;
+    const torqueImpulse = (rx * recY - ry * recX) * invInertia * invMass * torqueScale * 10.0;
 
     const turnRate = (t.hull && t.hull.turnRate) ? t.hull.turnRate : 2.0;
     const maxSpin = turnRate * 1.3;
-    
-    // Ограничиваем вращение, чтобы оно не было слишком сильным
-    t.hullTurnVel = clamp((t.hullTurnVel || 0) + torqueImpulse * 0.8, -maxSpin, maxSpin);
+
+    t.hullTurnVel = clamp((t.hullTurnVel || 0) + torqueImpulse, -maxSpin, maxSpin);
 }

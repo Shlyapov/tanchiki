@@ -4,8 +4,8 @@ import { inWater, clampToMap, hasLOS } from '../../physics.js';
 import { hasMapLineOfSight, fire } from '../../combat.js';
 import { normAngle, stepTurretRotation } from '../../geometry.js';
 import { getUnjamHeading, findAStarPath } from './navGrid.js';
-import { getBotRangeRole, ensureBotBaseAnchor, pickRoamGoal, findIsidaHealTarget, findPriorityEnemyTarget, choosePointOfInterest } from './targeting.js';
-
+import { getAllyPool, getBotRangeRole, ensureBotBaseAnchor, pickRoamGoal, findIsidaHealTarget, findPriorityEnemyTarget, choosePointOfInterest } from './targeting.js';
+import { G } from '../../state.js';
 export function updateBot(b, dt) {
     if (!b.alive || b.dead) return;
     if (b.slowTimer > 0) b.slowTimer = Math.max(0, b.slowTimer - dt);
@@ -43,6 +43,20 @@ export function updateBot(b, dt) {
     const closeGun = role === 'short';
     const baseAnchor = ensureBotBaseAnchor(b);
 
+    const hpRatio = b.hp / (b.maxHp || 100);
+    if (hpRatio <= 0.30) {
+        b._retreating = true;
+    } else if (hpRatio >= 0.45) {
+        b._retreating = false;
+    }
+
+    if (b._pushingTankTimer > 0) {
+        b._pushingTankTimer = Math.max(0, b._pushingTankTimer - dt);
+        b._stuckTimer = 0;
+        b._lastCheckX = b.x;
+        b._lastCheckY = b.y;
+    }
+
     if (b._stuckTimer > 0.75) {
         b._stuckSpotX = b.x;
         b._stuckSpotY = b.y;
@@ -63,18 +77,43 @@ export function updateBot(b, dt) {
     let healTarget = null;
     let enemyTarget = null;
 
+    const hasLosFn = (x1, y1, x2, y2) => typeof hasMapLineOfSight === 'function'
+        ? hasMapLineOfSight(x1, y1, x2, y2)
+        : hasLOS(x1, y1, x2, y2);
+
     if (isIsida) {
-        healTarget = findIsidaHealTarget(b);
-        if (!healTarget) {
+        const selfLowHp = (b.hp / (b.maxHp || 100)) < 0.5;
+        const gunRange = (b.gun && b.gun.range) ? b.gun.range : 180;
+
+        if (selfLowHp) {
             enemyTarget = findPriorityEnemyTarget(b, role);
+            if (!enemyTarget) {
+                healTarget = findIsidaHealTarget(b);
+            }
+        } else {
+            healTarget = findIsidaHealTarget(b);
+
+            if (healTarget) {
+                const distToAlly = Math.hypot(healTarget.x - b.x, healTarget.y - b.y);
+                const allyInDirectHealZone = distToAlly <= (gunRange * 1.6 + (healTarget.r || 24))
+                    && hasLosFn(b.x, b.y, healTarget.x, healTarget.y);
+
+                if (!allyInDirectHealZone) {
+                    const oppEnemy = findPriorityEnemyTarget(b, role);
+                    if (oppEnemy) {
+                        const distToEnemy = Math.hypot(oppEnemy.x - b.x, oppEnemy.y - b.y);
+                        if (distToEnemy <= gunRange * 1.45 + (oppEnemy.r || 24)) {
+                            enemyTarget = oppEnemy;
+                        }
+                    }
+                }
+            } else {
+                enemyTarget = findPriorityEnemyTarget(b, role);
+            }
         }
     } else {
         enemyTarget = findPriorityEnemyTarget(b, role);
     }
-
-    const hasLosFn = (x1, y1, x2, y2) => typeof hasMapLineOfSight === 'function'
-        ? hasMapLineOfSight(x1, y1, x2, y2)
-        : hasLOS(x1, y1, x2, y2);
 
     if (enemyTarget && hasLosFn(b.x, b.y, enemyTarget.x, enemyTarget.y)) {
         b._lastKnownEnemyPos = { x: enemyTarget.x, y: enemyTarget.y, timer: 3.0 };
@@ -85,11 +124,22 @@ export function updateBot(b, dt) {
         }
     }
 
-    choosePointOfInterest(b, enemyTarget, role, baseAnchor);
+    choosePointOfInterest(b, enemyTarget || healTarget, role, baseAnchor);
 
-    const goalObj = (isIsida && healTarget)
-        ? healTarget
-        : (enemyTarget || b._lastKnownEnemyPos || null);
+    let retreatAnchor = baseAnchor;
+    if (b._retreating && !isIsida) {
+        const allies = getAllyPool(b);
+        const friendlyIsida = allies.find(a => a.gun && a.gun.isIsida);
+        if (friendlyIsida) {
+            retreatAnchor = friendlyIsida;
+        }
+    }
+
+    const goalObj = b._retreating
+        ? retreatAnchor
+        : ((isIsida && healTarget)
+            ? healTarget
+            : (enemyTarget || b._lastKnownEnemyPos || null));
 
     if (!goalObj && (!b._roamGoal || Math.hypot(b._roamGoal.x - b.x, b._roamGoal.y - b.y) < 130)) {
         b._roamGoal = pickRoamGoal(b, role);
@@ -97,7 +147,7 @@ export function updateBot(b, dt) {
     const goalPos = goalObj ? { x: goalObj.x, y: goalObj.y } : b._roamGoal;
 
     b._repathTimer = Math.max(0, b._repathTimer - dt);
-     const targetMoved = b._lastGoalPos
+    const targetMoved = b._lastGoalPos
         ? Math.hypot(goalPos.x - b._lastGoalPos.x, goalPos.y - b._lastGoalPos.y) > 300
         : true;
 
@@ -120,7 +170,7 @@ export function updateBot(b, dt) {
     let mvy = 0;
     let shouldFire = false;
 
-    if (isIsida && healTarget) {
+    if (isIsida && healTarget && !enemyTarget && !b._retreating) {
         const dx = healTarget.x - b.x;
         const dy = healTarget.y - b.y;
         const dist = Math.hypot(dx, dy) || 1;
@@ -149,6 +199,28 @@ export function updateBot(b, dt) {
             mvx = wdx / wdist;
             mvy = wdy / wdist;
         }
+    } else if (isIsida && healTarget && enemyTarget && !b._retreating) {
+        const wp = (b._path && b._path[0]) || healTarget;
+        const wdx = wp.x - b.x;
+        const wdy = wp.y - b.y;
+        const wdist = Math.hypot(wdx, wdy) || 1;
+        mvx = wdx / wdist;
+        mvy = wdy / wdist;
+
+        const edx = enemyTarget.x - b.x;
+        const edy = enemyTarget.y - b.y;
+        const edist = Math.hypot(edx, edy) || 1;
+        const angToEnemy = Math.atan2(edy, edx);
+        const gunRange = (b.gun && b.gun.range) ? b.gun.range : 180;
+        const effectiveMaxRange = gunRange + (enemyTarget.r || 24);
+
+        b._poiX = enemyTarget.x;
+        b._poiY = enemyTarget.y;
+        b._poiHoldTimer = 1.0;
+
+        if (hasLosFn(b.x, b.y, enemyTarget.x, enemyTarget.y) && edist <= effectiveMaxRange && angleDiff(b.turretAngle, angToEnemy) <= 0.55) {
+            shouldFire = true;
+        }
     } else if (enemyTarget) {
         const dx = enemyTarget.x - b.x;
         const dy = enemyTarget.y - b.y;
@@ -158,7 +230,25 @@ export function updateBot(b, dt) {
         const gunRange = (b.gun && b.gun.range) ? b.gun.range : 700;
         const effectiveMaxRange = gunRange + (enemyTarget.r || 24);
 
-        if (role === 'long') {
+        if (b._retreating) {
+            const wp = (b._path && b._path[0]) || retreatAnchor;
+            const wdx = wp.x - b.x;
+            const wdy = wp.y - b.y;
+            const wdist = Math.hypot(wdx, wdy);
+
+            if (wdist > 55) {
+                mvx = wdx / wdist;
+                mvy = wdy / wdist;
+            } else if (hasLine && dist < effectiveMaxRange * 0.9) {
+                mvx = -dx / dist;
+                mvy = -dy / dist;
+            }
+
+            const fireCone = closeGun ? 0.55 : 0.24;
+            if (hasLine && dist <= effectiveMaxRange && angleDiff(b.turretAngle, angToEnemy) <= fireCone) {
+                shouldFire = true;
+            }
+        } else if (role === 'long') {
             const distFromBase = Math.hypot(b.x - baseAnchor.x, b.y - baseAnchor.y);
             const maxLeashFromBase = 360;
 
@@ -183,7 +273,7 @@ export function updateBot(b, dt) {
                 const wp = (b._path && b._path[0]) || baseAnchor;
                 const wdx = wp.x - b.x;
                 const wdy = wp.y - b.y;
-                const wdist = Math.hypot(wdx, wdy) || 1;
+            const wdist = Math.hypot(wdx, wdy) || 1;
                 if (wdist > 65) {
                     mvx = (wdx / wdist) * 0.5;
                     mvy = (wdy / wdist) * 0.5;
@@ -262,6 +352,79 @@ export function updateBot(b, dt) {
     const speedMult = (b.slowTimer > 0 ? 0.4 : 1) * (inWaterNow ? 0.5 : 1);
     const maxSpeed = baseMaxSpeed * speedMult;
 
+        // Проактивный и контактный объезд танков (включая боковое удержание дистанции, чтобы не притираться)
+    const allTanks = [G.player, ...(G.allies || []), ...(G.bots || [])];
+    const fwdX = Math.cos(b.angle || 0);
+    const fwdY = Math.sin(b.angle || 0);
+    let avoidingTank = false;
+
+    for (const other of allTanks) {
+        if (!other || other === b || !other.alive || other.dead || (other.spawnTimer || 0) > 0) continue;
+
+        const ox = other.x - b.x;
+        const oy = other.y - b.y;
+        const dist = Math.hypot(ox, oy);
+        const isMeleeTarget = (other === enemyTarget && closeGun);
+        const avoidRadius = isMeleeTarget
+            ? ((b.r || 24) + (other.r || 24) + 34)
+            : ((b.r || 24) + (other.r || 24) + 140);
+
+        if (dist > 1 && dist < avoidRadius) {
+            const dirX = ox / dist;
+            const dirY = oy / dist;
+            const aheadDot = fwdX * dirX + fwdY * dirY;
+
+            // Реагируем на танки спереди И сбоку (aheadDot > -0.25), чтобы бот не доворачивал обратно в тебя при объезде!
+            if (aheadDot > -0.25) {
+                avoidingTank = true;
+                const cross = fwdX * dirY - fwdY * dirX;
+
+                // Правило правой руки при встрече лоб-в-лоб
+                let turnSide = Math.abs(cross) < 0.25 ? 1 : (cross > 0 ? -1 : 1);
+
+                let sideX = -fwdY * turnSide;
+                let sideY = fwdX * turnSide;
+                if (!hasLosFn(b.x, b.y, b.x + sideX * 75, b.y + sideY * 75)) {
+                    turnSide = -turnSide;
+                    sideX = -fwdY * turnSide;
+                    sideY = fwdX * turnSide;
+                }
+
+                const urgency = clamp(1 - (dist / avoidRadius), 0.25, 1.0);
+
+                // Выворачиваем руль строго в сторону и отталкиваем вектор от корпуса (БЕЗ заднего хода, чтобы нос уходил от цели)
+                const keepForward = clamp(1 - urgency * 1.4, 0, 1);
+                mvx = mvx * keepForward + sideX * urgency * 2.2 - dirX * urgency * 0.85;
+                mvy = mvy * keepForward + sideY * urgency * 2.2 - dirY * urgency * 0.85;
+
+                b._botMoveAng = Math.atan2(mvy, mvx);
+            }
+        }
+    }
+
+
+    // Если нас толкают сбоку или сзади (когда танк не в переднем секторе) — уходим вбок от толкающего
+    if (!avoidingTank && b._evadePusherTimer > 0) {
+        b._evadePusherTimer = Math.max(0, b._evadePusherTimer - dt);
+
+        if (typeof b._pusherX === 'number' && typeof b._pusherY === 'number') {
+            const awayX = b.x - b._pusherX;
+            const awayY = b.y - b._pusherY;
+            const awayDist = Math.hypot(awayX, awayY) || 1;
+            const nx = awayX / awayDist;
+            const ny = awayY / awayDist;
+
+            const leftX = -ny, leftY = nx;
+            const rightX = ny, rightY = -nx;
+            const s = b.strafe || 1;
+
+            mvx = leftX * s * 0.85 + nx * 0.45;
+            mvy = leftY * s * 0.85 + ny * 0.45;
+        }
+    } else if (b._evadePusherTimer > 0) {
+        b._evadePusherTimer = Math.max(0, b._evadePusherTimer - dt);
+    }
+
     const moveMag = Math.hypot(mvx, mvy);
     let desiredMoveAng = (typeof b._botMoveAng === 'number') ? b._botMoveAng : (b.angle || 0);
     let reverseDrive = false;
@@ -272,7 +435,7 @@ export function updateBot(b, dt) {
     } else if (moveMag > 0.08) {
         desiredMoveAng = Math.atan2(mvy, mvx);
         const forwardDot = Math.cos(b.angle) * (mvx / moveMag) + Math.sin(b.angle) * (mvy / moveMag);
-        if (forwardDot < -0.35 && !closeGun) {
+        if (forwardDot < -0.35 && !avoidingTank && !b._evadePusherTimer && (!closeGun || b._retreating)) {
             reverseDrive = true;
         }
     }
@@ -327,8 +490,14 @@ export function updateBot(b, dt) {
     const effectiveTurnRate = turnRate * hullTurnMult;
     const hasMove = b._unjamTimer > 0 || moveMag > 0.08;
 
-    if (hasMove) {
-        const hullTargetAng = reverseDrive ? b.angle : desiredMoveAng;
+    // Сообщаем физике столкновений, что бот сейчас активно едет сам
+    b._lastMoveInput = hasMove ? (reverseDrive ? -1 : 1) : 0;
+
+    if ((b._pushedCoastTimer || 0) > 0 && !(b._evadePusherTimer > 0)) {
+        // Не сопротивляемся развороту от толчка, если бот не выполняет манёвр объезда
+        b.hullTurnVel *= Math.exp(-3.0 * dt);
+    } else if (hasMove) {
+        const hullTargetAng = reverseDrive ? normAngle(desiredMoveAng + Math.PI) : desiredMoveAng;
         const hullDelta = normAngle(hullTargetAng - b.angle);
         const desiredTurnVel = clamp(hullDelta * 4.5, -effectiveTurnRate, effectiveTurnRate);
         const turnAccel = Math.max(3.5, effectiveTurnRate * 5.0);
@@ -339,25 +508,43 @@ export function updateBot(b, dt) {
     }
     b.angle = normAngle(b.angle + b.hullTurnVel * dt);
 
+    
+
     if (typeof b._knockbackTimer === 'number' && b._knockbackTimer > 0) {
         b._knockbackTimer = Math.max(0, b._knockbackTimer - dt);
         b.vx *= Math.pow(0.25, dt);
         b.vy *= Math.pow(0.25, dt);
         b._botDriveSpeed = b.vx * Math.cos(b.angle) + b.vy * Math.sin(b.angle);
     } else {
-        const alignFactor = reverseDrive ? 1 : Math.max(0.18, Math.cos(normAngle(b._botMoveAng - b.angle)));
+        if (typeof b._pushedCoastTimer === 'number' && b._pushedCoastTimer > 0) {
+            b._pushedCoastTimer = Math.max(0, b._pushedCoastTimer - dt);
+        }
+
+        const alignFactor = reverseDrive
+            ? Math.max(0.18, -Math.cos(normAngle(b._botMoveAng - b.angle)))
+            : Math.max(0.18, Math.cos(normAngle(b._botMoveAng - b.angle)));
         const dirSign = reverseDrive ? -1 : 1;
         const revScale = reverseDrive ? 0.72 : 1.0;
         const targetDriveSpeed = hasMove
             ? dirSign * maxSpeed * (b._unjamTimer > 0 ? 1 : Math.min(1, moveMag)) * revScale * alignFactor
             : 0;
 
-        const driveAccel = hasMove ? (maxSpeed * 3.1) : (maxSpeed * 3.6);
-        b._botDriveSpeed += clamp(targetDriveSpeed - b._botDriveSpeed, -driveAccel * dt, driveAccel * dt);
+        // Если бота толкнули быстрее его текущей скорости в ту же сторону — даём катиться по инерции, не тормозя двигателем
+        const pushedFaster = (b._pushedCoastTimer || 0) > 0 && (
+            (targetDriveSpeed >= 0 && b._botDriveSpeed > targetDriveSpeed) ||
+            (targetDriveSpeed <= 0 && b._botDriveSpeed < targetDriveSpeed)
+        );
+
+        if (pushedFaster) {
+            b._botDriveSpeed *= Math.exp(-1.5 * dt);
+        } else {
+            const driveAccel = hasMove ? (maxSpeed * 3.1) : (maxSpeed * 3.6);
+            b._botDriveSpeed += clamp(targetDriveSpeed - b._botDriveSpeed, -driveAccel * dt, driveAccel * dt);
+        }
 
         const targetVx = Math.cos(b.angle) * b._botDriveSpeed;
         const targetVy = Math.sin(b.angle) * b._botDriveSpeed;
-        const blend = 1 - Math.exp(-8.0 * dt);
+        const blend = (b._pushedCoastTimer || 0) > 0 ? (1 - Math.exp(-3.0 * dt)) : (1 - Math.exp(-8.0 * dt));
         b.vx += (targetVx - b.vx) * blend;
         b.vy += (targetVy - b.vy) * blend;
     }

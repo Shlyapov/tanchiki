@@ -18,3 +18,6 @@ export { applyTankDriveAndGrip } from './systems/physics/drive.js';
 export { collideObbVsObb, resolveTankHullProps, clampToMap } from './systems/physics/collision.js';
 
 export { applyProjectileHullImpact, applyGunRecoil } from './systems/physics/impulses.js';
+
+export { getNormalizedHullWeight, getHullCornersWorld, getHullMomentOfInertia } from './systems/physics/hull.js';
+

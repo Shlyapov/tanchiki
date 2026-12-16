@@ -55,17 +55,17 @@ export function spawnPenetrationSparks(x, y, color, dirX, dirY, count = 10) {
 
 export function spawnHealPlus(t) {
     if (!t) return;
-    const life = 0.36;
+    const life = .7;
     G.particles.push({
         kind: 'plus',
-        x: t.x + (Math.random() - 0.5) * (t.r || 20) * 1.0,
-        y: t.y + (Math.random() - 0.5) * (t.r || 20) * 0.6,
-        vx: (Math.random() - 0.5) * 16,
-        vy: -28 - Math.random() * 16,
+        x: t.x + (Math.random() - 0.5) * (t.r || 20) * 1.1,
+        y: t.y + (Math.random() - 0.5) * (t.r || 20) * 0.7,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -32 - Math.random() * 14,
         life,
         maxLife: life,
         color: '#09ff00',
-        size: 3.4 + Math.random() * 1.4
+        size: 1.5 + Math.random() * 7.0
     });
 }
 
@@ -150,6 +150,9 @@ export function updateParticles(dt) {
             const r0 = p.startR ?? 4;
             const r1 = p.endR ?? 18;
             p.size = r0 + (r1 - r0) * progress;
+        } else if (p.kind === 'plus' && p.maxLife > 0) {
+            p.vx *= (1 - 1 * dt);
+            p.vy *= (1 - 0.5 * dt);
         } else {
             p.vx *= (1 - 3 * dt);
             p.vy *= (1 - 3 * dt);

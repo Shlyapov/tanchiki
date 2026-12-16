@@ -224,6 +224,8 @@ export function render() {
         ctx.save();
         ctx.globalAlpha = alpha;
 
+        
+
         // Частицы огня/льда рисуем как облако
         if (p.kind === 'flame' || p.kind === 'fadeCircle' && p.color === '#aaddff') {
             ctx.globalCompositeOperation = 'lighter';
@@ -236,6 +238,15 @@ export function render() {
             ctx.beginPath();
             ctx.arc(p.x, p.y, p.size * 2, 0, TAU);
             ctx.fill();
+        } else if (p.kind === 'plus') {
+            const arm = p.size * 1.0;
+            const thick = Math.max(2, p.size * 0.55);
+
+            ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+            ctx.fillStyle = p.color || '#0fff1b';
+
+            ctx.fillRect(p.x - arm, p.y - thick * 0.5, arm * 2, thick);
+            ctx.fillRect(p.x - thick * 0.5, p.y - arm, thick, arm * 2);
         } else {
             // Обычные частицы (искры, взрывы)
             ctx.fillStyle = p.color;

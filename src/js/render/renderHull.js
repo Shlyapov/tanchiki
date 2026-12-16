@@ -74,7 +74,8 @@ export function drawTankUI(c, t, pal, isPlayerTank, isFriendly) {
             c.lineWidth = Math.max(1.5, 3 * hudScale); c.strokeStyle = 'rgba(0, 0, 0, 0.8)';
             
             c.strokeText(t.name, 0, nameY); 
-            c.fillStyle = teamColor; 
+            if (G.mode == 'dm') c.fillStyle = '#00ff08'; 
+            else c.fillStyle = teamColor; 
             c.fillText(t.name, 0, nameY); 
             c.restore();
         }
@@ -82,7 +83,9 @@ export function drawTankUI(c, t, pal, isPlayerTank, isFriendly) {
         if (showHpBar) {
             c.save();
             c.fillStyle = 'rgba(0,0,0,.65)'; rrect(c, bx, topBaseY, bw, hpH, hpRad); c.fill();
-            c.fillStyle = teamColor; rrect(c, bx, topBaseY, bw * clamp(t.hp / Math.max(1, t.maxHp), 0, 1), hpH, hpRad); c.fill();
+            if (G.mode == 'dm') c.fillStyle = '#00ff08'; 
+            else c.fillStyle = teamColor;
+            rrect(c, bx, topBaseY, bw * clamp(t.hp / Math.max(1, t.maxHp), 0, 1), hpH, hpRad); c.fill();
             c.lineWidth = Math.max(1, 1.5 * hudScale); c.strokeStyle = 'rgba(0, 0, 0, 0.8)';
             rrect(c, bx, topBaseY, bw, hpH, hpRad); c.stroke();
             c.restore();

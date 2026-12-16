@@ -327,6 +327,7 @@ export function updateBullets(dt) {
 
                 if (b.bounces > 0) {
                     bounceBulletOffProp(b, hitProp);
+                    b._hasBounced = true;
                 } else {
                     damageProp(hitProp, b.damage);
                     spawnTurretHitParticles(b, null, b.x, b.y, { isProp: true });
@@ -342,16 +343,17 @@ export function updateBullets(dt) {
             const targets = [G.player, ...(G.allies || []), ...(G.bots || [])];
             for (const t of targets) {
                 if (!t || !t.alive || t.dead || t.spawnTimer > 0) continue;
-                // ЗАЩИТА ОТ САМОПОПАДАНИЯ: пуля не может задеть своего же владельца
-                if (t === b.owner) continue; 
-                const canDmg = canDamageTank(b, t);
-                // Обычные пули не бьют союзников.
-                if (!canDmg && !b.isFlame && !b.isFreeze) continue;
 
+                // ЗАЩИТА ОТ САМОПОПАДАНИЯ: пуля не может задеть своего владельца (кроме Рикошета после отскока)
+                const isRicochetSelfHit = Boolean(t === b.owner && b._hasBounced);
+
+                if (t === b.owner && !isRicochetSelfHit) continue;
+                const canDmg = isRicochetSelfHit || canDamageTank(b, t);
+                if (!canDmg && !b.isFlame && !b.isFreeze) continue;
+                            
                 if (Math.hypot(t.x - b.x, t.y - b.y) < t.r + b.r) {
-                    
                     if (canDmg) {
-                        // === ВРАГ ===
+                                        // === ВРАГ ===
                         if (b.isFlame) {
                             t.heatProgress = Math.min(1, (t.heatProgress || 0) + 0.025);
                             t.freezeProgress = Math.max(0, (t.freezeProgress || 0) - 0.04); 
@@ -362,7 +364,8 @@ export function updateBullets(dt) {
                         }
 
                         applyBulletKnockback(t, b);
-                        damageTank(t, b.damage, b.owner);
+                        const dmg = b.damage ?? b.dmg ?? (b.owner?.gun?.damage) ?? 0;
+                        damageTank(t, dmg, b.owner, isRicochetSelfHit);
                         // Прямое попадание уже учтено — splash не суммируем с ним.
                         if (b.splash) splashDamage(b.x, b.y, b.splash, b.damage * 0.6, b.team, b.owner, t);
 

@@ -14,10 +14,11 @@ export function hasStatusEffects(t) {
 
 // Нужна ли цели помощь: неполное здоровье или висящие эффекты.
 // Единый порог для луча Изиды и для ИИ ботов.
-export function needsHealing(t) {
+export function needsHealing(t, init = null) {
     if (!t) return false;
+    if (init === G.player) return true;
     const maxHp = t.maxHp || 100;
-    return true;
+    if (t.hp < maxHp) return true;
     return hasStatusEffects(t);
 }
 
@@ -46,10 +47,10 @@ export function healTank(t, amount, fromVampirism = false) {
     }
 }
 
-export function damageTank(t, amount, attacker = null) {
+export function damageTank(t, amount, attacker = null, allowSelf = false) {
     if (!t || !t.alive || t.dead || t.spawnTimer > 0) return;
-    if (attacker && isSameTeam(attacker, t)) return;
-
+    if (typeof amount !== 'number' || Number.isNaN(amount)) return;
+    if (attacker && isSameTeam(attacker, t) && !(allowSelf && attacker === t)) return;
     t.hp -= amount;
     if (t.hp <= 0) {
         stopTankStreamLoops(t);

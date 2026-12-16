@@ -11,7 +11,7 @@ let tempTankCtx = null;
 export function getTankPalette(t, hull) {
     const isDm = G.mode === 'dm';
     const isFriendly = !isDm && (t.team === 'player' || t.team === 'ally');
-    const teamTag = isDm ? '#4ce07a' : (isFriendly ? '#219fff' : '#d42222');
+    const teamTag = isDm ? '#11ff00' : (isFriendly ? '#219fff' : '#d42222');
 
     // Дефолтный серый цвет для базы (если нет краски)
     const baseGrey = '#888888';
