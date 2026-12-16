@@ -6,6 +6,7 @@ import { drawMapProp } from './renderProp.js';
 import { drawTank } from '../tank.js';
 import { getTintedImage } from './assets.js';
 import { drawAimIndicator } from './aim.js';
+import { spawnSolidCircle } from '../combat.js';
 
 // Кэш фона карты (земля + сетка + обрезка по границе).
 let mapBgCanvas = null;
@@ -51,7 +52,8 @@ export function render() {
     ctx.fillStyle = '#070b09';
     ctx.fillRect(0, 0, W, H);
     if (G.state === 'menu' || !G.map) return;
-
+    const a = G.player;
+    const t = a.gun;
     const z = G.cam.zoom || 1;
     const camAngle = G.cam.angle || 0;
     const shakeX = G.shake > 0.05 ? (Math.random() - 0.5) * G.shake : 0;
@@ -144,25 +146,38 @@ export function render() {
 
         // Мягкие облака для огнемёта и фриза
         if (b.isFlame || b.isFreeze) {
-            const size = 15.0;
+            const size = 35.0;
             const grad = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, size);
-
             if (b.isFlame) {
-                grad.addColorStop(0, 'rgba(255, 200, 50, 0.8)');
-                grad.addColorStop(0.4, 'rgba(255, 80, 0, 0.5)');
-                grad.addColorStop(1, 'rgba(255, 0, 0, 0)');
+                grad.addColorStop(0, 'rgba(255, 193, 21, 0.16)');
+                grad.addColorStop(0.4, 'rgba(255, 80, 0, 0.8)');
+                grad.addColorStop(1, 'rgba(0, 0, 0, 0.1)');
                 ctx.globalCompositeOperation = 'lighter';
+                spawnSolidCircle(b.x, b.y, grad, 10*((clamp(0.5-b.life, 0, 35))*10), 10*((clamp(0.5-b.life, 0, 35))*10), .055);
             } else {
                 grad.addColorStop(0, 'rgba(200, 240, 255, 0.8)');
                 grad.addColorStop(0.5, 'rgba(100, 200, 255, 0.4)');
                 grad.addColorStop(1, 'rgba(0, 100, 255, 0)');
                 ctx.globalCompositeOperation = 'screen';
+                spawnSolidCircle(b.x, b.y, grad, 5*((clamp(0.5-b.life, 0, 35))*4), 5*((clamp(1.2-b.life, 0, 35))*2), .055);
             }
+            /*if ( > 0)
+            {
+                grad.addColorStop(0, 'rgba(255, 193, 21, 0.16)');
+                grad.addColorStop(0.4, 'rgba(255, 80, 0, 0.8)');
+                grad.addColorStop(1, 'rgba(0, 0, 0, 0.1)');
+                ctx.globalCompositeOperation = 'lighter'; 
+                
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.r, 0, TAU);
+                ctx.fill();
+            }*/
 
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(b.x, b.y, size, 0, TAU);
-            ctx.fill();
+            //ctx.fillStyle = grad;
+            //ctx.beginPath();
+            //ctx.arc(b.x, b.y, size, 0, TAU);
+            //ctx.fill();
 
         } else {
             // Обычные пули (Смоки, Твинс и т.д.)

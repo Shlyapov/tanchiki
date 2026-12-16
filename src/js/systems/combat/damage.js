@@ -137,7 +137,7 @@ export function updateTankStatuses(dt) {
 
         // Наносим урон от горения
         if (t.heatProgress > 0.05) {
-            damageTank(t, 45 * t.heatProgress * dt, t._lastBurnAttacker);
+            damageTank(t, 30 * t.heatProgress * dt, t._lastBurnAttacker);
             
             // Частицы огня
             if (Math.random() < 0.4 * t.heatProgress) {

@@ -65,6 +65,15 @@ export async function loadAllAssets() {
     console.log('Все ассеты успешно загружены!');
 }
 
+function imageToDataURL(img, w, h) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    return c.toDataURL('image/png');
+}
+
 export function getTintedImage(key, color, paintImg = null) {
     if (paintImg && !paintImg._id) {
         paintImg._id = Math.random().toString(36).slice(2);
@@ -72,9 +81,7 @@ export function getTintedImage(key, color, paintImg = null) {
     const paintKey = paintImg ? paintImg._id : 'none';
     const cacheKey = `${key}_${color}_${paintKey}`;
     
-    // Если готово - отдаем готовую картинку
     if (TintedCache[cacheKey]) return TintedCache[cacheKey];
-    // Если сейчас грузится - отдаем базовый серый SVG (чтобы танк не исчезал)
     if (TintedCache[cacheKey + '_loading']) return Images[key];
 
     const baseImg = Images[key];
@@ -83,61 +90,55 @@ export function getTintedImage(key, color, paintImg = null) {
     TintedCache[cacheKey + '_loading'] = true;
     
     const dims = SVGs[key + '_dims'];
+    const w = dims ? dims.w : 64;
+    const h = dims ? dims.h : 64;
+    const vx = dims ? dims.x : 0;
+    const vy = dims ? dims.y : 0;
+
     const oc = document.createElement('canvas');
-    // Размер холста теперь берется из viewBox
-    oc.width = dims ? dims.w : 128; 
-    oc.height = dims ? dims.h : 128;
+    oc.width = w; 
+    oc.height = h;
     const octx = oc.getContext('2d');
     
     const finalColor = color || '#888888';
-    const coloredSvg = svgText.replace(/currentColor/g, finalColor);
-    const coloredImg = new Image();
+    let finalSvg = svgText;
 
-    coloredImg.onload = () => {
-        octx.clearRect(0, 0, oc.width, oc.height);
-        // Рисуем картинку ровно в её натуральных пропорциях
-        octx.drawImage(coloredImg, 0, 0, oc.width, oc.height);
+    if (paintImg) {
+        // Конвертируем текстуру краски в base64, чтобы SVG мог её отрендерить
+        const paintDataUrl = imageToDataURL(paintImg, w, h);
 
-        if (!paintImg) {
-            TintedCache[cacheKey] = oc;
-            delete TintedCache[cacheKey + '_loading'];
-            return;
-        }
+        // Создаем SVG-паттерн: сначала базовый цвет, поверх него текстура краски с прозрачностью 0.65
+        const defsBlock = `
+        <defs>
+            <pattern id="tankPaintPattern" patternUnits="userSpaceOnUse" x="${vx}" y="${vy}" width="${w}" height="${h}">
+        <rect x="0" y="0" width="${w}" height="${h}" fill="${finalColor}" />
+        <image href="${paintDataUrl}" x="0" y="0" width="${w}" height="${h}" style="mix-blend-mode: multiply;" preserveAspectRatio="none" />
+    </pattern>
+        </defs>`;
 
-        octx.globalCompositeOperation = 'source-atop';
-        octx.globalAlpha = 0.65;
-        octx.drawImage(paintImg, 0, 0, oc.width, oc.height);
-        octx.globalAlpha = 1.0;
+        // Вставляем <defs> сразу после открывающего тега <svg ...>
+        finalSvg = finalSvg.replace(/(<svg[^>]*>)/i, `$1${defsBlock}`);
 
-        const metalDoc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
-        const allEls = metalDoc.querySelectorAll('*');
-        allEls.forEach(el => {
-            if (el.tagName === 'svg') return;
-            const fill = el.getAttribute('fill');
-            const stroke = el.getAttribute('stroke');
-            if ((fill && fill.includes('currentColor')) || (stroke && stroke.includes('currentColor'))) {
-                el.style.display = 'none';
-            }
-        });
+        // Заменяем ВСЕ упоминания currentColor на наш паттерн
+        finalSvg = finalSvg.replace(/currentColor/gi, 'url(#tankPaintPattern)');
+    } else {
+        // Без краски — просто меняем currentColor на цвет
+        finalSvg = finalSvg.replace(/currentColor/gi, finalColor);
+    }
 
-        const metalImg = new Image();
-        metalImg.onload = () => {
-            octx.globalCompositeOperation = 'source-over';
-            octx.drawImage(metalImg, 0, 0, oc.width, oc.height);
-            TintedCache[cacheKey] = oc;
-            delete TintedCache[cacheKey + '_loading'];
-        };
-        metalImg.onerror = () => { 
-            TintedCache[cacheKey] = oc;
-            delete TintedCache[cacheKey + '_loading'];
-        }
-        metalImg.src = svgToBase64(new XMLSerializer().serializeToString(metalDoc));
+    const renderedImg = new Image();
+    renderedImg.onload = () => {
+        octx.clearRect(0, 0, w, h);
+        octx.drawImage(renderedImg, 0, 0, w, h);
+        TintedCache[cacheKey] = oc;
+        delete TintedCache[cacheKey + '_loading'];
     };
-    
-    coloredImg.onerror = () => { delete TintedCache[cacheKey + '_loading']; };
-    coloredImg.src = svgToBase64(coloredSvg);
+    renderedImg.onerror = () => { 
+        delete TintedCache[cacheKey + '_loading']; 
+    };
+    renderedImg.src = svgToBase64(finalSvg);
 
-    return Images[key]; // Возвращаем базовый спрайт, пока грузимся
+    return Images[key];
 }
 
 export function clearPaintCache() {

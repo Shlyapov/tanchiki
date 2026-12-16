@@ -37,10 +37,10 @@ export function applyTankDriveAndGrip(t, moveInput, turnInput, dt) {
     let vFwd = (t.vx || 0) * fwdX + (t.vy || 0) * fwdY;
     let vSide = (t.vx || 0) * rightX + (t.vy || 0) * rightY;
 
-    const revMult = (moveInput || 0) < 0 ? 0.72 : 1.0;
+    const revMult = (moveInput || 0) < 0 ? 1.0 : 1.0;
     const targetFwd = (moveInput || 0) * maxSpeed * revMult;
     // Меньшее ускорение — танк набирает скорость плавнее и тяжелее
-    const accelRate = (moveInput || 0) !== 0 ? maxSpeed * 1.65 : maxSpeed * 1.85;
+    const accelRate = (moveInput || 0) !== 0 ? maxSpeed * 1.35 : maxSpeed * 1.45;
     vFwd += clamp(targetFwd - vFwd, -accelRate * dt, accelRate * dt);
 
     const gripRate = (t._recoilGripTimer > 0) ? 6.5 : 3.4;

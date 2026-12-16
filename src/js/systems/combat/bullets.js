@@ -353,12 +353,12 @@ export function updateBullets(dt) {
                     if (canDmg) {
                         // === ВРАГ ===
                         if (b.isFlame) {
-                            t.heatProgress = Math.min(1, (t.heatProgress || 0) + 0.15);
-                            t.freezeProgress = Math.max(0, (t.freezeProgress || 0) - 0.25); 
+                            t.heatProgress = Math.min(1, (t.heatProgress || 0) + 0.025);
+                            t.freezeProgress = Math.max(0, (t.freezeProgress || 0) - 0.04); 
                             t._lastBurnAttacker = b.owner; // <--- ДОБАВИТЬ ВОТ ЭТУ СТРОКУ
                         } else if (b.isFreeze) {
-                            t.freezeProgress = Math.min(1, (t.freezeProgress || 0) + 0.15);
-                            t.heatProgress = Math.max(0, (t.heatProgress || 0) - 0.25); 
+                            t.freezeProgress = Math.min(1, (t.freezeProgress || 0) + 0.025);
+                            t.heatProgress = Math.max(0, (t.heatProgress || 0) - 0.04); 
                         }
 
                         applyBulletKnockback(t, b);
@@ -377,7 +377,13 @@ export function updateBullets(dt) {
                     }
 
                     spawnTurretHitParticles(b, t, b.x, b.y, { isProp: false });
-                    dead = true;
+                    if (b.isFlame || b.isFreeze)
+                    {
+                        dead = false;
+                    } else
+                    {
+                        dead = true;
+                    }
                     const hitId = getHitSoundId(b.owner?.gunId, b.owner?.gun);
                     if (hitId) playWorldSound(hitId, b.x, b.y, 1100);
                     break;

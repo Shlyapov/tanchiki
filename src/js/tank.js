@@ -23,7 +23,7 @@ export function getTankPalette(t, hull) {
         body: (t === G.player && G.paintImage) ? '#ffffff' : baseGrey,
         light: '#aaaaaa',
         track: darkGrey,
-        edge: '#111111',
+        edge: '#ff0000',
         // Башня тоже либо белая под краску, либо серая
         turret: (t === G.player && G.paintImage) ? '#ffffff' : baseGrey,
         gunDark: '#222222', 
@@ -108,7 +108,7 @@ export function drawTank(c, t) {
     drawTurretAndGun(tctx, t.gunId, t.gun, pal, r, Boolean(t.isCharging), showIdleOrb, isPlayerTank ? G.paintImage : null, isidaVisual);
     tctx.restore(); 
 
-    // 2. ЭФФЕКТЫ БЕЗ ПУЛЬСАЦИИ
+    // ЭФФЕКТЫ
     if (t.alive && !t.dead) {
         tctx.globalCompositeOperation = 'source-atop';
         

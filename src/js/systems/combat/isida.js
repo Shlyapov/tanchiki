@@ -147,7 +147,7 @@ export function updateIsida(t, dt, active = null) {
 
     if (!found) {
         t._isidaIdleOrb = { x: mx, y: my, r: 4.2 };
-        t._isidaVisual = null;
+        t._isidaVisual = true;
         return;
     }
 

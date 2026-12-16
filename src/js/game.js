@@ -32,7 +32,7 @@ function cameraLookAhead(p, zoom, camAngle, rotating, dt) {
     let sy = 0;
     let wantPx = 0;
 
-    if (rotating && !G.mouseAim) {
+    if (rotating && !G.mouseAim || rotating && G.mouseAim) {
         // Экранное направление ствола (R(camAngle) * dir) — как в рендерере.
         const dx = Math.cos(p.turretAngle);
         const dy = Math.sin(p.turretAngle);
@@ -50,7 +50,7 @@ function cameraLookAhead(p, zoom, camAngle, rotating, dt) {
         );
         GAME_CONFIG.cameraAhead = prevCA;
         wantPx = (GAME_CONFIG.cameraAhead || 0) * edgePx;
-    } else if (G.mouseAim) {
+    } else if (G.mouseAim && !rotating) {
         // Ведём камеру за курсором: направление — от центра экрана к курсору,
         // величина — доля расстояния до курсора (курсор ближе к центру — камера
         // почти по центру танка, дальше — сильнее смещается в его сторону).
@@ -61,7 +61,7 @@ function cameraLookAhead(p, zoom, camAngle, rotating, dt) {
         if (dist < 1e-3) return { x: 0, y: 0 };
         sx = ux / dist;
         sy = uy / dist;
-        wantPx = (GAME_CONFIG.cameraAhead || 0) * dist * zoom *2;
+        wantPx = (GAME_CONFIG.cameraAhead || 0) * dist;
     } else {
         GAME_CONFIG.cameraAhead = 0;
     }

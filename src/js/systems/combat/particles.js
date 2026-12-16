@@ -64,7 +64,7 @@ export function spawnHealPlus(t) {
         vy: -28 - Math.random() * 16,
         life,
         maxLife: life,
-        color: '#7cf59b',
+        color: '#09ff00',
         size: 3.4 + Math.random() * 1.4
     });
 }

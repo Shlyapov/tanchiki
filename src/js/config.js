@@ -92,7 +92,7 @@ export const GUNS = {
         reload:0.45, damage:16, speed:550, spread:0.02, range:800, 
         barrel:{len:28, w:9}, shellR:9, color:'#ffae00', ideal:350, 
         bounces:9999, recoil:1, w: 55, h: 30, turnRate: 4.0, turretTurnUpRate: 4.0,
-        ammoMax: 50, ammoDrain: 10, ammoRegen: 10, ammoStopOnEmpty: false
+        ammoMax: 50, ammoDrain: 10, ammoRegen: 10, ammoStopOnEmpty: false, isRicochet:true
     },
     thunder: { 
         name:'Гром', desc:'Крупнокалиберное орудие, стреляющее разрывными снарядами. Наносит урон всем врагам в радиусе взрыва.',
@@ -102,21 +102,21 @@ export const GUNS = {
     },
     firebird: { 
         name:'Огнемет', desc:'Выпускает струю горящей смеси, поджигая противников в ближнем бою и нанося урон даже после атаки.',
-        reload:0.075, damage:1.75, speed:360, spread:0.42, range:190, 
+        reload:0.045, damage:0.2, speed:360, spread:0.42, range:190, 
         barrel:{len:20, w:10}, shellR:6, ideal:120, 
         isFlame:true, recoil:0, w: 50, h: 24, turnRate: 7.0 , turretTurnUpRate: 5.25,
         ammoMax: 100, ammoDrain: 20, ammoRegen: 25, ammoResume: 5, ammoStopOnEmpty: true
     },
     freeze: { 
         name:'Фриз', desc:'Охлаждает и замораживает вражеские танки на близкой дистанции, резко снижая их скорость и поворот башни.',
-        reload:0.075, damage:2.75, speed:400, spread:0.47, range:230, 
+        reload:0.045, damage:0.35, speed:400, spread:0.37, range:230, 
         barrel:{len:20, w:10}, shellR:6, ideal:120, 
         isFreeze:true, recoil:0, w: 50, h: 24, turnRate: 6.5 , turretTurnUpRate: 4.75,
         ammoMax: 100, ammoDrain: 20, ammoRegen: 20, ammoStopOnEmpty: true
     },
     railgun: { 
         name:'Рельса', desc:'Дальнобойная пушка с мощным пробивным лучом. Прошивает несколько танков насквозь после короткой зарядки.',
-        reload:3.0, damage:80, speed:9999, spread:0, range:9999, 
+        reload:3.25, damage:80, speed:9999, spread:0, range:9999, 
         barrel:{len:43, w:7}, shellR:2, color:'#88fd9b', ideal:600, 
         isHitscan:true, recoil:12, w:75, h: 28, turnRate: 2.5 , turretTurnUpRate: 1.75, chargeTime: 1.0 
     },

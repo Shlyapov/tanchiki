@@ -240,8 +240,8 @@ export function drawAimIndicator(c, dt = 1 / 60) {
         && enemies.some(e => Math.hypot(e.x - aim.x, e.y - aim.y) <= e.r + 14);
 
     const statusColor = isAligned
-        ? (onEnemy ? '#ff0000' : '#ffffff')
-        : (alignment > 0.55 ? '#828282' : '#000000');
+        ? (onEnemy ? '#ff2e2e' : '#7bc8ff')
+        : (alignment > 0.55 ? '#ffd467' : '#ffa76d');
 
     c.save();
 
@@ -301,7 +301,7 @@ export function drawAimIndicator(c, dt = 1 / 60) {
     const splitDist = Math.hypot(aim.x - turretLineX, aim.y - turretLineY);
     if (G.mouseAim && splitDist > 4) {
         c.globalAlpha = 0.2;
-        c.strokeStyle = '#dce6e0';
+        c.strokeStyle = '#ffffff';
         c.lineWidth = 1.2;
         c.setLineDash([4, 6]);
         c.beginPath();
@@ -318,7 +318,7 @@ export function drawAimIndicator(c, dt = 1 / 60) {
         const outerR = baseR + 6 + (1 - alignment) * 14;
 
         c.globalAlpha = 0.55;
-        c.strokeStyle = targetOnEnemy ? '#ff5a5a' : '#dce6e0';
+        c.strokeStyle = targetOnEnemy ? '#ff5a5a' : '#ffad3a';
         c.lineWidth = 1.8;
 
         if (alignment > 0.02) {
