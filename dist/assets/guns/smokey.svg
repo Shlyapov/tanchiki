@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-25 -12 60 24" width="60" height="24">
-  <!-- Башня по центру (0,0) -->
-  <rect x="-15" y="-10" width="30" height="20" rx="3" fill="currentColor" stroke="#202020" stroke-width="1.5" />
-  <!-- Ствол вправо -->
-  <rect x="15" y="-2.5" width="30" height="5" fill="#303030" />
-  <rect x="15" y="-2.5" width="20" height="2" fill="#a0a0a0" />
-  <rect x="45" y="-3.5" width="4" height="7" fill="#181818" />
-  <circle cx="0" cy="0" r="4" fill="#202020" />
-</svg>

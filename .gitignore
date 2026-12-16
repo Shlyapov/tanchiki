@@ -3,6 +3,8 @@ node_modules/
 dist/
 .vite/
 *.local
+personal/
+
 
 # Logs and OS junk
 *.log
@@ -13,7 +15,3 @@ Thumbs.db
 # so this file does not hide changes to them. To untrack generated output:
 #   git rm -r --cached dist node_modules
 
-opencode.json
-памятка.docx
-
-AGENTS.md
