@@ -8,9 +8,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <script type="module" crossorigin src="/tanchiki/assets/index-DhDv1VMt.js"></script>
-  <link rel="stylesheet" crossorigin href="/tanchiki/assets/index-BYaPa02b.css">
+  <script type="module" crossorigin src="/tanchiki/assets/index-DeqOT3gj.js"></script>
+  <link rel="stylesheet" crossorigin href="/tanchiki/assets/index-CZ_zaZ9e.css">
 </head>
+
 
 <body>
     <canvas id="game"></canvas>
@@ -58,9 +59,8 @@
 
     <div id="menu">
         <header class="menu-header">
-            <div class="brand-badge">TACTICAL ARENA</div>
-            <h1>ТАНЧИКИ</h1>
-            <p class="menu-tagline">Собери конфигурацию корпуса и пушки перед выходом на полигон</p>
+            <div class="brand-badge">ТАНЧИКИ</div>
+            <p class="menu-tagline">2D Браузерный танковый батальон. Комбинируйте 5 типов корпусов и 9 уникальных пушек, подбирайте тактику под арену и сокрушайте противников в одиночку или в команде.</p>
         </header>
 
         <main class="garage-layout">
@@ -83,6 +83,14 @@
             </section>
 
             <aside class="garage-sidebar">
+                <div class="panel update-panel" id="latestUpdateBox">
+                    <div class="panel-title">ПОСЛЕДНЕЕ ОБНОВЛЕНИЕ</div>
+                        <div class="update-msg" id="commitMsg">Загрузка...</div>
+                            <div class="update-meta">
+                            <span id="commitDate"></span>
+                            <a id="commitLink" href="https://github.com/Shlyapov/tanchiki/commits/main" target="_blank" rel="noopener">GitHub ↗</a>
+                    </div>
+                </div>
                 <div class="panel">
                     <div class="panel-title">ПАРАМЕТРЫ БОЯ</div>
 
@@ -114,12 +122,55 @@
                 <button id="startBtn">В БОЙ</button>
 
                 <div class="hint">
-                    <strong>WASD</strong> — движение · <strong>Z / X / C</strong> или <strong>&lt; / &gt;</strong> — башня · <strong>ПРОБЕЛ / ЛКМ</strong> — огонь
-                </div>
+    <strong>WASD</strong> — движение · <strong>Z / X / C</strong> или <strong>&lt; / &gt;</strong> — башня · <strong>ПРОБЕЛ / ЛКМ / F</strong> — огонь<br>
+    <strong>E / Колёсико вверх</strong> — приблизить · <strong>Q / Колёсико вниз</strong> — отдалить · <strong>V</strong> — режим камеры · <strong>M</strong> — управление мышью
+</div>
             </aside>
         </main>
     </div>
+    <div class="panel-title">ПОСЛЕДНЕЕ ОБНОВЛЕНИЕ</div>
+    <div class="update-msg" id="commitMsg">Загрузка...</div>
+    <div class="update-meta">
+        <span id="commitDate"></span>
+        <a id="commitLink" href="https://github.com" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/howler/2.2.4/howler.min.js"></script>
+    <script>
+    const box = document.getElementById('latestUpdateBox');
+    const msgEl = document.getElementById('commitMsg');
+    if (box) box.style.display = 'flex';
+
+    const apiUrl = [
+        'https:/',
+        'api.' + 'github.com',
+        'repos',
+        'Shlyapov',
+        'tanchiki',
+        'commits',
+        'main'
+    ].join('/');
+
+    fetch(apiUrl)
+        .then(res => {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+        })
+        .then(data => {
+            const msg = data.commit.message.split('\n')[0];
+            const date = new Date(data.commit.author.date).toLocaleDateString('ru-RU', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric'
+            });
+            msgEl.textContent = msg;
+            document.getElementById('commitDate').textContent = date;
+            document.getElementById('commitLink').href = data.html_url;
+        })
+        .catch(err => {
+            msgEl.textContent = 'Ошибка загрузки: ' + err.message;
+            console.error('Commit fetch error:', err);
+        });
+</script>
 </body>
 
 </html>
