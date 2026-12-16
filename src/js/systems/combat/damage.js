@@ -6,6 +6,21 @@ import { stopTankStreamLoops } from './streams.js';
 import { playWorldSound } from './sounds.js';
 import { explode, spawnHealPlus } from './particles.js';
 
+// Есть ли на танке активный эффект горения/заморозки.
+export function hasStatusEffects(t) {
+    if (!t) return false;
+    return (t.heatProgress || 0) > 0.02 || (t.freezeProgress || 0) > 0.02;
+}
+
+// Нужна ли цели помощь: неполное здоровье или висящие эффекты.
+// Единый порог для луча Изиды и для ИИ ботов.
+export function needsHealing(t) {
+    if (!t) return false;
+    const maxHp = t.maxHp || 100;
+    return true;
+    return hasStatusEffects(t);
+}
+
 export function healTank(t, amount, fromVampirism = false) {
     if (!t || !t.alive || t.dead || t.spawnTimer > 0 || amount <= 0) return;
     const before = t.hp;
@@ -41,8 +56,8 @@ export function damageTank(t, amount, attacker = null) {
         playWorldSound('tank_explode', t.x, t.y, 1550);
         t.hp = 0;
         t.dead = true;
-        t.deathTimer = 0.5;
-        t.respawnTimer = GAME_CONFIG.respawnTime || 3.0;
+        t.deathTimer = 0.25;
+        t.respawnTimer = GAME_CONFIG.respawnTime || 4.0;
         t.isCharging = false;
         t.chargeTime = 0;
         t._isidaFiring = false;
@@ -91,17 +106,19 @@ export function damageProp(p, amount) {
     }
 }
 
-export function splashDamage(x, y, radius, damage, team, owner = null) {
+export function splashDamage(x, y, radius, damage, team, owner = null, exclude = null) {
     const targets = [G.player, ...(G.allies || []), ...(G.bots || [])];
     for (const t of targets) {
+        // Прямое попадание уже нанесло урон — по этой цели splash не суммируем.
+        if (t === exclude) continue;
         if (!canSplashDamageTank(team, owner, t)) continue;
-        const d = Math.hypot(t.x - x, t.y - y);
-        const hitDist = radius + (t.r || 0) * 0.5;
 
-        if (d < hitDist) {
-            const falloff = Math.max(0.15, 1 - d / hitDist);
-            damageTank(t, damage * falloff, (owner && t === owner) ? null : owner);
-        }
+        // Расстояние до корпуса цели, а не до её центра.
+        const distToHull = Math.max(0, Math.hypot(t.x - x, t.y - y) - (t.r || 0));
+        if (distToHull >= radius) continue;
+
+        const falloff = Math.max(0.01, 1 - distToHull / Math.max(1, radius));
+        damageTank(t, damage * falloff, (owner && t === owner) ? null : owner);
     }
     explode(x, y, '#ffb03a', 14, 200);
 }

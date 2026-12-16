@@ -1,6 +1,6 @@
 // Выбор целей, ролей и точек интереса для ботов.
 import { G } from '../../state.js';
-import { isSameTeam, hasMapLineOfSight } from '../../combat.js';
+import { isSameTeam, hasMapLineOfSight, needsHealing } from '../../combat.js';
 import { hasLOS } from '../../physics.js';
 import { ensureNavGrid, cellToWorld } from './navGrid.js';
 
@@ -27,7 +27,7 @@ export function findIsidaHealTarget(b) {
 
     for (const a of allies) {
         const maxHp = a.maxHp || 100;
-        if (a.hp >= maxHp * 0.95) continue;
+        if (!needsHealing(a)) continue;
 
         const dist = Math.hypot(a.x - b.x, a.y - b.y);
         const los = typeof hasMapLineOfSight === 'function'

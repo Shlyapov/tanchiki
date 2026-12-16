@@ -206,6 +206,308 @@ function renderPropShape(c, p, x, y) {
             c.fillStyle = 'rgba(42, 82, 45, 0.78)'; c.beginPath(); c.arc(x, y, w / 2, 0, TAU); c.fill();
             c.fillStyle = 'rgba(58, 107, 61, 0.65)'; c.beginPath(); c.arc(x + 8, y - 6, w * 0.32, 0, TAU); c.fill();
             break;
+
+        // --- FIX: pillbox (used by citadel.xml) ---
+        case 'pillbox':
+            c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.arc(x + 4, y + 4, w / 2, 0, TAU); c.fill();
+            c.fillStyle = '#5a5e5b'; c.beginPath(); c.arc(x, y, w / 2, 0, TAU); c.fill();
+            c.strokeStyle = '#2d302e'; c.lineWidth = 4; c.stroke();
+            c.fillStyle = '#4a4e4b'; c.beginPath(); c.arc(x, y, w * 0.32, 0, TAU); c.fill();
+            c.strokeStyle = '#222524'; c.lineWidth = 2.5; c.stroke();
+            c.fillStyle = '#121412'; c.fillRect(x - w * 0.28, y - 4, w * 0.56, 8); // firing slit
+            break;
+
+        // --- fence: two rails + vertical posts ---
+        case 'fence': {
+            const horizontal = w >= h;
+            c.strokeStyle = '#6a6a6a'; c.lineWidth = 2.5;
+            if (horizontal) {
+                c.beginPath();
+                c.moveTo(x - w / 2, y - h / 2 + 2); c.lineTo(x + w / 2, y - h / 2 + 2);
+                c.moveTo(x - w / 2, y + h / 2 - 2); c.lineTo(x + w / 2, y + h / 2 - 2);
+                c.stroke();
+                for (let px = x - w / 2 + 8; px <= x + w / 2 - 4; px += 18) {
+                    c.beginPath(); c.moveTo(px, y - h / 2); c.lineTo(px, y + h / 2); c.stroke();
+                }
+            } else {
+                c.beginPath();
+                c.moveTo(x - w / 2 + 2, y - h / 2); c.lineTo(x - w / 2 + 2, y + h / 2);
+                c.moveTo(x + w / 2 - 2, y - h / 2); c.lineTo(x + w / 2 - 2, y + h / 2);
+                c.stroke();
+                for (let py = y - h / 2 + 8; py <= y + h / 2 - 4; py += 18) {
+                    c.beginPath(); c.moveTo(x - w / 2, py); c.lineTo(x + w / 2, py); c.stroke();
+                }
+            }
+            break;
+        }
+
+        // --- gate: heavy steel door with rivets ---
+        case 'gate':
+            c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x - w / 2 + 3, y - h / 2 + 3, w, h);
+            c.fillStyle = '#3d4348'; c.fillRect(x - w / 2, y - h / 2, w, h);
+            c.strokeStyle = '#1a1d20'; c.lineWidth = 3; c.strokeRect(x - w / 2, y - h / 2, w, h);
+            c.fillStyle = '#5a6168';
+            for (let i = 0; i < 6; i++) {
+                const rx = x - w / 2 + 8 + i * (w - 16) / 5;
+                c.beginPath(); c.arc(rx, y - h / 2 + 4, 2, 0, TAU); c.fill();
+                c.beginPath(); c.arc(rx, y + h / 2 - 4, 2, 0, TAU); c.fill();
+            }
+            c.strokeStyle = '#1a1d20'; c.lineWidth = 1.5;
+            c.beginPath(); c.moveTo(x, y - h / 2); c.lineTo(x, y + h / 2); c.stroke();
+            break;
+        
+        // --- jersey barrier: trapezoid with hazard stripes ---
+        case 'jersey_barrier': {
+            const topW = w * 0.7;
+            c.fillStyle = 'rgba(0,0,0,0.35)';
+            c.beginPath();
+            c.moveTo(x - topW / 2 + 4, y - h / 2 + 4);
+            c.lineTo(x + topW / 2 + 4, y - h / 2 + 4);
+            c.lineTo(x + w / 2 + 4, y + h / 2 + 4);
+            c.lineTo(x - w / 2 + 4, y + h / 2 + 4);
+            c.closePath(); c.fill();
+            c.fillStyle = '#8a8d8f';
+            c.beginPath();
+            c.moveTo(x - topW / 2, y - h / 2);
+            c.lineTo(x + topW / 2, y - h / 2);
+            c.lineTo(x + w / 2, y + h / 2);
+            c.lineTo(x - w / 2, y + h / 2);
+            c.closePath(); c.fill();
+            c.strokeStyle = '#4a4d50'; c.lineWidth = 2; c.stroke();
+            c.fillStyle = '#c9a13a';
+            for (let i = 0; i < 5; i++) {
+                const sx = x - topW / 2 + (i / 5) * topW;
+                c.fillRect(sx + topW * 0.04, y - h / 2 + 2, topW / 12, 6);
+            }
+            break;
+        }
+
+        // --- pipe: metal tube with flanges ---
+        case 'pipe': {
+            const horizontal = w >= h;
+            c.fillStyle = 'rgba(0,0,0,0.35)';
+            if (horizontal) c.fillRect(x - w / 2, y - h / 2 + 4, w, h);
+            else c.fillRect(x - w / 2 + 4, y - h / 2, w, h);
+            c.fillStyle = '#6b7378';
+            c.fillRect(x - w / 2, y - h / 2, w, h);
+            c.strokeStyle = '#3a4147'; c.lineWidth = 3;
+            c.strokeRect(x - w / 2, y - h / 2, w, h);
+            c.fillStyle = 'rgba(255,255,255,0.15)';
+            if (horizontal) c.fillRect(x - w / 2 + 4, y - h / 2 + 4, w - 8, h * 0.25);
+            else c.fillRect(x - w / 2 + 4, y - h / 2 + 4, w * 0.25, h - 8);
+            c.fillStyle = '#4a5157';
+            if (horizontal) {
+                for (let px = x - w / 2 + 30; px < x + w / 2 - 10; px += 60)
+                    c.fillRect(px, y - h / 2 - 2, 8, h + 4);
+            } else {
+                for (let py = y - h / 2 + 30; py < y + h / 2 - 10; py += 60)
+                    c.fillRect(x - w / 2 - 2, py, w + 4, 8);
+            }
+            break;
+        }
+
+        // --- silo ---
+        case 'silo':
+            c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.arc(x + 6, y + 6, w / 2, 0, TAU); c.fill();
+            c.fillStyle = '#8a9397'; c.beginPath(); c.arc(x, y, w / 2, 0, TAU); c.fill();
+            c.strokeStyle = '#3a4147'; c.lineWidth = 4; c.stroke();
+            c.strokeStyle = '#5a6167'; c.lineWidth = 2.5;
+            c.beginPath(); c.arc(x, y, w * 0.38, 0, TAU); c.stroke();
+            c.beginPath(); c.arc(x, y, w * 0.26, 0, TAU); c.stroke();
+            c.fillStyle = '#6a7378'; c.beginPath(); c.arc(x, y, w * 0.18, 0, TAU); c.fill();
+            c.strokeStyle = '#3a4147'; c.lineWidth = 2; c.stroke();
+            c.fillStyle = '#4a5157';
+            for (let i = 0; i < 8; i++) {
+                const ang = (i / 8) * TAU;
+                c.beginPath();
+                c.arc(x + Math.cos(ang) * w * 0.42, y + Math.sin(ang) * w * 0.42, 3, 0, TAU);
+                c.fill();
+            }
+            break;
+        
+        // --- fuel tank (explosive cover) ---
+        case 'fuel_tank':
+            c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.arc(x + 5, y + 5, w / 2, 0, TAU); c.fill();
+            c.fillStyle = '#b53a2f'; c.beginPath(); c.arc(x, y, w / 2, 0, TAU); c.fill();
+            c.strokeStyle = '#5c1a14'; c.lineWidth = 4; c.stroke();
+            c.save(); c.translate(x, y); c.rotate(Math.PI / 4);
+            c.fillStyle = '#e8c34a'; c.fillRect(-w * 0.18, -w * 0.18, w * 0.36, w * 0.36);
+            c.strokeStyle = '#1a1a1a'; c.lineWidth = 2; c.strokeRect(-w * 0.18, -w * 0.18, w * 0.36, w * 0.36);
+            c.restore();
+            c.fillStyle = '#1a1a1a';
+            c.beginPath();
+            c.moveTo(x, y - w * 0.12);
+            c.quadraticCurveTo(x + w * 0.1, y - w * 0.02, x + w * 0.04, y + w * 0.08);
+            c.quadraticCurveTo(x, y + w * 0.12, x - w * 0.04, y + w * 0.08);
+            c.quadraticCurveTo(x - w * 0.1, y - w * 0.02, x, y - w * 0.12);
+            c.fill();
+            c.fillStyle = '#5c1a14';
+            for (let i = 0; i < 12; i++) {
+                const ang = (i / 12) * TAU;
+                c.beginPath();
+                c.arc(x + Math.cos(ang) * w * 0.44, y + Math.sin(ang) * w * 0.44, 2.5, 0, TAU);
+                c.fill();
+            }
+            break;
+        
+        // --- generator ---
+        case 'generator':
+            c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x - w / 2 + 3, y - h / 2 + 3, w, h);
+            c.fillStyle = '#4a5a3a'; c.fillRect(x - w / 2, y - h / 2, w, h);
+            c.strokeStyle = '#2a3320'; c.lineWidth = 3; c.strokeRect(x - w / 2, y - h / 2, w, h);
+            c.fillStyle = '#1f2418';
+            for (let i = 0; i < 4; i++)
+                c.fillRect(x - w / 2 + 6, y - h / 2 + 6 + i * 5, w * 0.55, 3);
+            c.fillStyle = '#e8c34a';
+            c.fillRect(x + w * 0.12, y - h * 0.3, w * 0.25, h * 0.35);
+            c.fillStyle = '#1a1a1a';
+            c.fillRect(x + w * 0.2, y - h * 0.22, w * 0.09, h * 0.2);
+            c.fillStyle = '#2a3320';
+            c.fillRect(x - w / 2 + 6, y - h / 2 - 4, 5, 6);
+            break;
+        
+        // --- cable drum ---
+        case 'cable_drum':
+            c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.arc(x + 3, y + 3, w / 2, 0, TAU); c.fill();
+            c.fillStyle = '#8a6a3a'; c.beginPath(); c.arc(x, y, w / 2, 0, TAU); c.fill();
+            c.strokeStyle = '#4a3620'; c.lineWidth = 3; c.stroke();
+            c.strokeStyle = '#4a3620'; c.lineWidth = 2;
+            c.beginPath();
+            c.moveTo(x - w * 0.35, y - w * 0.35); c.lineTo(x + w * 0.35, y + w * 0.35);
+            c.moveTo(x + w * 0.35, y - w * 0.35); c.lineTo(x - w * 0.35, y + w * 0.35);
+            c.stroke();
+            c.fillStyle = '#5a4530'; c.beginPath(); c.arc(x, y, w * 0.14, 0, TAU); c.fill();
+            c.strokeStyle = '#2a1f12'; c.lineWidth = 2; c.stroke();
+            c.strokeStyle = '#1a1a1a'; c.lineWidth = 2;
+            c.beginPath(); c.arc(x, y, w * 0.32, 0, TAU); c.stroke();
+            break;
+        
+        // --- watchtower ---
+        case 'watchtower':
+            c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.arc(x + 4, y + 4, w / 2, 0, TAU); c.fill();
+            c.fillStyle = '#6a5a3a'; c.beginPath(); c.arc(x, y, w / 2, 0, TAU); c.fill();
+            c.strokeStyle = '#3a2f1e'; c.lineWidth = 4; c.stroke();
+            c.strokeStyle = '#3a2f1e'; c.lineWidth = 2.5;
+            c.beginPath();
+            c.moveTo(x - w * 0.3, y - w * 0.3); c.lineTo(x + w * 0.3, y + w * 0.3);
+            c.moveTo(x + w * 0.3, y - w * 0.3); c.lineTo(x - w * 0.3, y + w * 0.3);
+            c.stroke();
+            c.fillStyle = '#8a7a5a'; c.beginPath(); c.arc(x, y, w * 0.3, 0, TAU); c.fill();
+            c.strokeStyle = '#3a2f1e'; c.lineWidth = 2; c.stroke();
+            c.strokeStyle = '#8a7a5a'; c.lineWidth = 1.5;
+            for (let i = 0; i < 6; i++) {
+                const ang = (i / 6) * TAU;
+                c.beginPath();
+                c.moveTo(x + Math.cos(ang) * w * 0.3, y + Math.sin(ang) * w * 0.3);
+                c.lineTo(x + Math.cos(ang) * w * 0.42, y + Math.sin(ang) * w * 0.42);
+                c.stroke();
+            }
+            break;
+        
+        // --- billboard (horizontal default; supports vertical) ---
+        case 'billboard':
+            if (w >= h) {
+                c.fillStyle = '#4a4a4a';
+                c.fillRect(x - w * 0.35, y - h * 0.5, 5, h);
+                c.fillRect(x + w * 0.35 - 5, y - h * 0.5, 5, h);
+                c.fillStyle = '#e8e0d0'; c.fillRect(x - w / 2, y - h / 2, w, h * 0.65);
+                c.strokeStyle = '#3a3a3a'; c.lineWidth = 2;
+                c.strokeRect(x - w / 2, y - h / 2, w, h * 0.65);
+                c.fillStyle = '#b53a2f'; c.fillRect(x - w * 0.4, y - h * 0.4, w * 0.35, h * 0.45);
+                c.fillStyle = '#3a5a8a'; c.fillRect(x - w * 0.02, y - h * 0.4, w * 0.4, h * 0.45);
+            } else {
+                c.fillStyle = '#e8e0d0'; c.fillRect(x - w / 2, y - h * 0.4, w, h * 0.5);
+                c.strokeStyle = '#3a3a3a'; c.lineWidth = 2;
+                c.strokeRect(x - w / 2, y - h * 0.4, w, h * 0.5);
+                c.fillStyle = '#4a4a4a'; c.fillRect(x - 3, y + h * 0.1, 6, h * 0.35);
+                c.fillStyle = '#b53a2f'; c.fillRect(x - w * 0.4, y - h * 0.35, w * 0.35, h * 0.4);
+                c.fillStyle = '#3a5a8a'; c.fillRect(x, y - h * 0.35, w * 0.4, h * 0.4);
+            }
+            break;
+        
+        // --- truck wreck ---
+        case 'truck_wreck': {
+            const horizontal = w >= h;
+            c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(x - w / 2 + 5, y - h / 2 + 5, w, h);
+            if (horizontal) {
+                c.fillStyle = '#5a6a5a'; c.fillRect(x - w / 2, y - h / 2, w * 0.7, h);
+                c.strokeStyle = '#2a332a'; c.lineWidth = 2.5; c.strokeRect(x - w / 2, y - h / 2, w * 0.7, h);
+                c.fillStyle = '#6a7a6a'; c.fillRect(x + w * 0.05, y - h / 2 + 6, w * 0.4, h - 12);
+                c.strokeStyle = '#2a332a'; c.strokeRect(x + w * 0.05, y - h / 2 + 6, w * 0.4, h - 12);
+                c.fillStyle = '#1a2a2a'; c.fillRect(x + w * 0.3, y - h / 2 + 10, w * 0.12, h - 20);
+                c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.5;
+                c.beginPath(); c.moveTo(x - w * 0.3, y); c.lineTo(x - w * 0.1, y + 6); c.stroke();
+                c.beginPath(); c.moveTo(x + w * 0.15, y - h * 0.3); c.lineTo(x + w * 0.25, y - h * 0.15); c.stroke();
+            } else {
+                c.fillStyle = '#5a6a5a'; c.fillRect(x - w / 2, y - h / 2, w, h * 0.7);
+                c.strokeStyle = '#2a332a'; c.lineWidth = 2.5; c.strokeRect(x - w / 2, y - h / 2, w, h * 0.7);
+                c.fillStyle = '#6a7a6a'; c.fillRect(x - w / 2 + 6, y + h * 0.05, w - 12, h * 0.4);
+                c.strokeStyle = '#2a332a'; c.strokeRect(x - w / 2 + 6, y + h * 0.05, w - 12, h * 0.4);
+                c.fillStyle = '#1a2a2a'; c.fillRect(x - w / 2 + 10, y + h * 0.3, w - 20, h * 0.12);
+            }
+            break;
+        }
+
+        // --- rubble (soft cover pile) ---
+        case 'rubble':
+            c.fillStyle = 'rgba(0,0,0,0.25)'; c.beginPath(); c.arc(x + 4, y + 4, w / 2, 0, TAU); c.fill();
+            c.fillStyle = '#5a5a55'; c.beginPath(); c.arc(x, y, w / 2, 0, TAU); c.fill();
+            c.fillStyle = '#6a6a65';
+            c.beginPath(); c.arc(x - w * 0.15, y - w * 0.15, w * 0.22, 0, TAU); c.fill();
+            c.beginPath(); c.arc(x + w * 0.2, y - w * 0.05, w * 0.18, 0, TAU); c.fill();
+            c.beginPath(); c.arc(x - w * 0.05, y + w * 0.2, w * 0.2, 0, TAU); c.fill();
+            c.strokeStyle = '#3a3a35'; c.lineWidth = 1.5;
+            c.beginPath(); c.arc(x, y, w / 2, 0, TAU); c.stroke();
+            c.strokeStyle = '#7a7a75'; c.lineWidth = 1.5;
+            c.beginPath(); c.moveTo(x - w * 0.3, y + w * 0.3); c.lineTo(x - w * 0.1, y + w * 0.25); c.stroke();
+            break;
+
+        // --- hedge (soft cover line) ---
+        case 'hedge':
+            c.fillStyle = 'rgba(0,0,0,0.25)'; rrect(c, x - w / 2 + 3, y - h / 2 + 3, w, h, 8); c.fill();
+            c.fillStyle = '#2f5a33'; rrect(c, x - w / 2, y - h / 2, w, h, 8); c.fill();
+            c.strokeStyle = '#1a3320'; c.lineWidth = 2; c.stroke();
+            c.fillStyle = '#3d7a42';
+            for (let i = 0; i < 6; i++) {
+                const lx = x - w / 2 + 10 + (i % 3) * (w / 3);
+                const ly = y - h / 2 + 6 + Math.floor(i / 3) * (h / 2);
+                c.beginPath(); c.arc(lx, ly, 6, 0, TAU); c.fill();
+            }
+            break;
+        
+        // --- crater (ground decal) ---
+        case 'crater':
+            c.fillStyle = 'rgba(20, 16, 12, 0.75)'; c.beginPath(); c.arc(x, y, w / 2, 0, TAU); c.fill();
+            c.fillStyle = 'rgba(40, 32, 24, 0.75)'; c.beginPath(); c.arc(x, y, w * 0.38, 0, TAU); c.fill();
+            c.fillStyle = 'rgba(15, 12, 9, 0.9)'; c.beginPath(); c.arc(x, y, w * 0.22, 0, TAU); c.fill();
+            c.strokeStyle = 'rgba(30, 22, 15, 0.6)'; c.lineWidth = 3;
+            c.beginPath(); c.arc(x, y, w * 0.42, 0, TAU); c.stroke();
+            c.strokeStyle = 'rgba(60, 45, 30, 0.4)'; c.lineWidth = 2;
+            c.beginPath();
+            for (let i = 0; i < 8; i++) {
+                const ang = (i / 8) * TAU;
+                c.moveTo(x + Math.cos(ang) * w * 0.4, y + Math.sin(ang) * w * 0.4);
+                c.lineTo(x + Math.cos(ang) * w * 0.5, y + Math.sin(ang) * w * 0.5);
+            }
+            c.stroke();
+            break;
+        
+        // --- parking (ground decal) ---
+        case 'parking':
+            c.fillStyle = '#3a3d3a'; c.fillRect(x - w / 2, y - h / 2, w, h);
+            c.strokeStyle = 'rgba(255,255,255,0.15)'; c.lineWidth = 2;
+            c.strokeRect(x - w / 2 + 4, y - h / 2 + 4, w - 8, h - 8);
+            c.strokeStyle = 'rgba(230, 230, 230, 0.5)'; c.lineWidth = 3;
+            const stalls = Math.max(2, Math.floor(w / 60));
+            for (let i = 1; i < stalls; i++) {
+                const px = x - w / 2 + (i / stalls) * w;
+                c.beginPath(); c.moveTo(px, y - h / 2 + 8); c.lineTo(px, y + h / 2 - 8); c.stroke();
+            }
+            c.fillStyle = 'rgba(230, 230, 230, 0.55)';
+            c.font = `bold ${Math.min(w, h) * 0.3}px sans-serif`;
+            c.textAlign = 'center'; c.textBaseline = 'middle';
+            c.fillText('P', x, y);
+            break;
         default:
             // Фоллбек для неизвестных пропов
             c.fillStyle = '#ff00ff'; c.fillRect(x - w / 2, y - h / 2, w, h);

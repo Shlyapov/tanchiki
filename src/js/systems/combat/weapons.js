@@ -11,6 +11,7 @@ import { spawnPenetrationSparks } from './particles.js';
 import { playWorldSound, getShotSoundId, getWorldVolumeScale } from './sounds.js';
 import { updateIsida } from './isida.js';
 import { stopTankStreamLoops } from './streams.js';
+import { isAmmoGun, canAmmoFire, consumeAmmoShot, updateAmmo } from './ammo.js';
 
 export function updateTankWeapons(t, dt) {
     if (!t || !t.alive || t.dead || t.spawnTimer > 0) {
@@ -24,6 +25,7 @@ export function updateTankWeapons(t, dt) {
             t._isidaLockedKind = null;
             t._isidaIdleOrb = null;
             t._isidaVisual = null;
+            t._ammoTrigger = false;
         }
         return;
     }
@@ -33,9 +35,12 @@ export function updateTankWeapons(t, dt) {
     }
 
     const g = t.gun;
+    const ammoGun = isAmmoGun(g);
     t.cooldown = Math.max(0, (t.cooldown || 0) - dt);
 
-    if (g && g.clipSize) {
+    // Обойма (clipSize) — отдельный механизм; если у орудия задан ammoMax,
+    // приоритет у расходуемого боезапаса.
+    if (g && g.clipSize && !ammoGun) {
         if (t.clipReloadTimer > 0) {
             t.clipReloadTimer = Math.max(0, t.clipReloadTimer - dt);
             if (t.clipReloadTimer <= 0) {
@@ -47,6 +52,15 @@ export function updateTankWeapons(t, dt) {
         }
     }
 
+    // Орудия с запасом (ammoMax): пока курок нажат, запас тратится во времени;
+    // без стрельбы он медленно восстанавливается независимо от типа орудия.
+    let ammoActive = false;
+    if (ammoGun) {
+        const wantsFire = Boolean(t._ammoTrigger);
+        t._ammoTrigger = false;
+        ammoActive = updateAmmo(t, dt, wantsFire);
+    }
+
     if (g && (g.isFreeze || g.isFlame || g.id === 'freeze' || g.id === 'firebird')) {
         if (!t._uid) {
             t._uid = `${t.team || 't'}_${Math.random().toString(36).slice(2, 8)}`;
@@ -56,8 +70,9 @@ export function updateTankWeapons(t, dt) {
         const firingNow = (t === G.player)
             ? Boolean(K['Space'] || K['KeyF'] || (mouse && mouse.down))
             : Boolean((t._streamFireTimer || 0) > 0);
+        const loopActive = ammoGun ? (firingNow && ammoActive) : firingNow;
 
-        if (firingNow) {
+        if (loopActive) {
             const rawVol = getWorldVolumeScale(t.x, t.y, 900);
             const z = (G && G.cam && typeof G.cam.zoom === 'number' && G.cam.zoom > 0) ? G.cam.zoom : 1;
             const zoomFactor = clamp(Math.pow(z, 1.2) * 0.75, 0.18, 1.25);
@@ -73,7 +88,7 @@ export function updateTankWeapons(t, dt) {
     }
 
     if (g && g.isIsida) {
-        updateIsida(t, dt);
+        updateIsida(t, dt, ammoGun ? ammoActive : null);
         return;
     }
 
@@ -85,8 +100,10 @@ export function updateTankWeapons(t, dt) {
             const tx = t.x + Math.cos(t.angle) * offX;
             const ty = t.y + Math.sin(t.angle) * offX;
 
-            const mx = tx + Math.cos(t.turretAngle) * (t.hull.turretR * 1.1 + g.barrel.len);
-            const my = ty + Math.sin(t.turretAngle) * (t.hull.turretR * 1.1 + g.barrel.len);
+            const barrelLen = g.barrel.len || 0;
+            const muzzleDist = t.hull.turretR * 1.1 + barrelLen;
+            const mx = tx + Math.cos(t.turretAngle) * muzzleDist;
+            const my = ty + Math.sin(t.turretAngle) * muzzleDist;
             G.particles.push({
                 x: mx + (Math.random() - 0.5) * 1,
                 y: my + (Math.random() - 0.5) * 1,
@@ -112,15 +129,25 @@ export function updateTankWeapons(t, dt) {
 export function fire(t) {
     if (!t || !t.alive || t.dead || t.spawnTimer > 0) return;
     const g = t.gun;
+    const ammoGun = isAmmoGun(g);
+    if (ammoGun) {
+        // Запоминаем нажатие огня: updateTankWeapons израсходует/восстановит запас.
+        t._ammoTrigger = true;
+        if (!canAmmoFire(t)) return;
+    }
     if (g.isIsida) {
         t._isidaFiring = true;
         return;
     }
 
-    if (g.clipSize && (t.clipReloadTimer || 0) > 0) return;
+    const usesClip = !ammoGun && !!g.clipSize;
+    if (usesClip && (t.clipReloadTimer || 0) > 0) return;
     if (t.cooldown > 0 || t.isCharging) return;
 
-    if (g.clipSize) {
+    // Обычные орудия с ammoMax тратят запас только за фактический выстрел.
+    if (ammoGun && !consumeAmmoShot(t)) return;
+
+    if (usesClip) {
         if (typeof t.ammo !== 'number') t.ammo = g.clipSize;
         t.ammo -= 1;
         if (t.ammo <= 0) {
@@ -173,8 +200,43 @@ export function fire(t) {
     const tx = t.x + Math.cos(t.angle) * offX;
     const ty = t.y + Math.sin(t.angle) * offX;
 
-    const mx = tx + Math.cos(t.turretAngle) * (t.hull.turretR * 0.4 + g.barrel.len);
-    const my = ty + Math.sin(t.turretAngle) * (t.hull.turretR * 0.4 + g.barrel.len);
+    // РАСЧЕТ КОНЕЧНОЙ ТОЧКИ СТВОЛА (MUZZLE POSITION)
+    // Используем корректное положение ствола относительно башни
+    const barrelLen = g.barrel.len || 0;
+    const muzzleDist = t.hull.turretR * 0.4 + barrelLen;
+    const mx = tx + Math.cos(t.turretAngle) * muzzleDist;
+    const my = ty + Math.sin(t.turretAngle) * muzzleDist;
+
+    // Если дуло утонуло в препятствии (танк вплотную к стене), отодвигаем точку
+    // вылета назад к башне, чтобы снаряд не рождался внутри стены.
+    let spawnX = mx;
+    let spawnY = my;
+    if (G.map && Array.isArray(G.map.props)) {
+        const spawnRadius = g.shellR || 4;
+        const pointBlocked = (px, py) => {
+            for (const p of G.map.props) {
+                if (!p || !p.blocksBullets || p.isBorder) continue;
+                if (propBlocksPoint(px, py, p, spawnRadius)) return true;
+            }
+            return false;
+        };
+
+        if (pointBlocked(mx, my)) {
+            const dirX = Math.cos(t.turretAngle);
+            const dirY = Math.sin(t.turretAngle);
+            const steps = Math.max(1, Math.ceil(muzzleDist / 4));
+            spawnX = tx;
+            spawnY = ty;
+            for (let i = 1; i <= steps; i++) {
+                const px = tx + dirX * (muzzleDist * i / steps);
+                const py = ty + dirY * (muzzleDist * i / steps);
+                if (pointBlocked(px, py)) break;
+                spawnX = px;
+                spawnY = py;
+            }
+        }
+    }
+
     const baseSpeed = g.speed || 500;
     
     // ДОБАВЬ ВОТ ЭТУ СТРОКУ:
@@ -185,8 +247,8 @@ export function fire(t) {
         const spd = pellets > 1 ? baseSpeed * (0.9 + Math.random() * 0.2) : baseSpeed;
         const life = Math.max(0.08, maxRange / Math.max(1, spd));
         G.bullets.push({
-            x: mx,
-            y: my,
+            x: spawnX,
+            y: spawnY,
             vx: Math.cos(a) * spd,
             vy: Math.sin(a) * spd,
             r: g.shellR || 4,
@@ -217,7 +279,8 @@ export function fireRailgunBeam(t) {
     const ty = t.y + Math.sin(t.angle) * offX;
 
     // СМЕЩАЕМ НАЧАЛО ЛУЧА К КОНЦУ СТВОЛА
-    const muzzleDist = (g.barrel.len || 46) + (t.hull.turretR || 15);
+    const barrelLen = g.barrel.len || 0;
+    const muzzleDist = t.hull.turretR * 0.4 + barrelLen;
     const mx = tx + cosA * muzzleDist;
     const my = ty + sinA * muzzleDist;
 

@@ -55,7 +55,7 @@ export function drawGunPreview(cvs, gunId) {
         body: '#4f6f8f',
         light: '#7aa3c9',
         edge: '#2a3c4e',
-        turret: '#557aa3', 
+        turret: '#888888', 
         gunDark: '#232826',
         gunLight: '#5e6b65'
     };
@@ -71,7 +71,7 @@ export function drawGunPreview(cvs, gunId) {
         
         img.onload = () => {
             // Центр холста в меню (сдвигаем чуть влево, чтобы длинные стволы помещались)
-            const cx = cvs.width / 2 - 15; 
+            const cx = cvs.width / 2 - 25; 
             const cy = cvs.height / 2;
             
             // Коэффициент масштабирования для меню
@@ -173,8 +173,24 @@ export function buildMenu() {
     if (ms && ms.options.length === 0) {
         for (const mapInfo of MAPS_MANIFEST) {
             const o = document.createElement('option');
+            let mapType = "";
             o.value = mapInfo.id;
-            o.textContent = mapInfo.name;
+            switch (mapInfo.mapType) {
+                case 0:
+                    mapType = "(test)";
+                    break;
+                case 1:
+                    mapType = "";
+                    break;
+                case 2:
+                    mapType = "(beta)";
+                    break;
+                default:
+                    mapType = "(dev)";
+                    break;
+            }
+
+            o.textContent = mapInfo.name + " " + mapType;
             ms.appendChild(o);
         }
         if (MAPS_MANIFEST.some(m => m.id === 'sectioned_complex')) {

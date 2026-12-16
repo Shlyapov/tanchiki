@@ -8,6 +8,7 @@ export {
     inWater,
     hasLOS,
     propBlocksPoint,
+    sweepPropHit,
     pointOutsideBoundary,
     blockedAhead
 } from './systems/physics/queries.js';

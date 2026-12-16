@@ -4,7 +4,7 @@ import { angleDiff } from '../../utils.js';
 import { soundManager } from '../../audio/soundManager.js';
 import { isSameTeam, canDamageTank } from './team.js';
 import { hasMapLineOfSight } from './los.js';
-import { damageTank, healTank } from './damage.js';
+import { damageTank, healTank, needsHealing } from './damage.js';
 import { spawnHealPlus } from './particles.js';
 import { getWorldVolumeScale } from './sounds.js';
 
@@ -18,7 +18,7 @@ export function isIsidaTargetStillValid(t, cand, kind) {
     const dist = Math.hypot(dx, dy);
 
     if (dist > range + cand.r) return false;
-    if (kind === 'heal' && (!isSameTeam(t, cand) || cand.hp >= cand.maxHp)) return false;
+    if (kind === 'heal' && (!isSameTeam(t, cand) || !needsHealing(cand))) return false;
     if (kind === 'drain' && !canDamageTank(t, cand)) return false;
 
     const ang = Math.atan2(dy, dx);
@@ -47,10 +47,10 @@ export function findIsidaTarget(t) {
     let best = null;
     let bestScore = Infinity;
 
+    // Сначала ищем союзников, которым действительно нужна помощь
     for (const cand of alliesList) {
         if (!cand || cand === t || !cand.alive || cand.dead || cand.spawnTimer > 0) continue;
-        if (!isSameTeam(t, cand)) continue;
-        if (cand.hp >= cand.maxHp) continue;
+        if (!isSameTeam(t, cand) || !needsHealing(cand)) continue;
         const dx = cand.x - t.x,
             dy = cand.y - t.y;
         const dist = Math.hypot(dx, dy);
@@ -66,12 +66,14 @@ export function findIsidaTarget(t) {
         }
     }
 
+    // Если нашли цель для лечения, возвращаем её
     if (best) {
         t._isidaLockedTarget = best.tank;
         t._isidaLockedKind = best.kind;
         return best;
     }
 
+    // Ищем врагов для атаки
     for (const cand of enemiesList) {
         if (!canDamageTank(t, cand)) continue;
         const dx = cand.x - t.x,
@@ -97,17 +99,21 @@ export function findIsidaTarget(t) {
     return best;
 }
 
-export function updateIsida(t, dt) {
+export function updateIsida(t, dt, active = null) {
     const g = t.gun;
     if (!t._uid) {
         t._uid = `${t.team || 't'}_${Math.random().toString(36).slice(2, 8)}`;
     }
     const loopKey = `isida_loop_${t._uid}`;
-    const activeInput = (t === G.player)
-        ? Boolean(K['Space'] || K['KeyF'] || (mouse && mouse.down))
-        : Boolean(t._isidaFiring);
+    // При вызове из updateTankWeapons сюда передаётся готовое состояние луча
+    // (с учётом боезапаса). Прямой вызов без аргумента работает по-старому.
+    if (typeof active !== 'boolean') {
+        active = (t === G.player)
+            ? Boolean(K['Space'] || K['KeyF'] || (mouse && mouse.down))
+            : Boolean(t._isidaFiring);
+    }
 
-    if (!activeInput) {
+    if (!active) {
         t._isidaFiring = false;
         t._isidaLockedTarget = null;
         t._isidaLockedKind = null;
@@ -149,9 +155,12 @@ export function updateIsida(t, dt) {
     const target = found.tank;
     const isHeal = (found.kind === 'heal');
     const stepDt = Math.min(dt, g.tickRate || 0.08);
-
     if (isHeal) {
         healTank(target, (g.healPerSec || 36) * stepDt, false);
+        // Лечение постепенно снимает горение и заморозку с союзника.
+        const cleanse = 0.35 * dt;
+        if (target.heatProgress > 0) target.heatProgress = Math.max(0, target.heatProgress - cleanse);
+        if (target.freezeProgress > 0) target.freezeProgress = Math.max(0, target.freezeProgress - cleanse);
         if (Math.random() < 0.22) spawnHealPlus(target);
     } else {
         const prevHp = target.hp;
@@ -177,7 +186,7 @@ export function updateIsida(t, dt) {
     const endX = mx + dirX * clampedDist;
     const endY = my + dirY * clampedDist;
 
-    const beamColor = isHeal ? '#7cf59b' : '#ff4d4d';
+    const beamColor = isHeal ? '#0fff1b' : '#ff1111';
 
     t._isidaVisual = { startX: mx, startY: my, endX, endY, color: beamColor };
 

@@ -1,24 +1,61 @@
 import { G } from '../state.js';
 import { W, H } from './viewport.js';
 
-export const MIN_ZOOM = 0.45;
-export const MAX_ZOOM = 1.65;
+export const MIN_ZOOM = 0.75;
+export const MAX_ZOOM = 2.0;
+
+// cos/sin угла вида кэшируются: isInCameraView вызывается тысячи раз за кадр.
+let _angle = 0;
+let _cosA = 1;
+let _sinA = 0;
+
+function syncAngle() {
+    const a = G.cam.angle || 0;
+    if (a !== _angle) {
+        _angle = a;
+        _cosA = Math.cos(a);
+        _sinA = Math.sin(a);
+    }
+}
+
+// Мировой центр вида. В обычном режиме это центр экрана, в режиме вращения
+// поворот идёт вокруг него же, поэтому камера «крутится» вокруг танка.
+export function cameraCenter() {
+    const z = G.cam.zoom || 1;
+    return {
+        x: G.cam.x + (W / z) * 0.5,
+        y: G.cam.y + (H / z) * 0.5
+    };
+}
 
 // Попадает ли точка мира в видимую область камеры (с запасом pad).
 export function isInCameraView(x, y, pad = 120) {
     const z = G.cam.zoom || 1;
-    const left = G.cam.x - pad;
-    const top = G.cam.y - pad;
-    const right = G.cam.x + W / z + pad;
-    const bottom = G.cam.y + H / z + pad;
-    return x >= left && x <= right && y >= top && y <= bottom;
+    syncAngle();
+    // Центр считаем на месте: функция вызывается тысячи раз за кадр,
+    // лишний объект на каждый вызов заметен по GC.
+    const cx = G.cam.x + (W / z) * 0.5;
+    const cy = G.cam.y + (H / z) * 0.5;
+    const dx = x - cx;
+    const dy = y - cy;
+    // Координаты вида: R(angle) * (точка - центр). Именно так рендерер
+    // поворачивает мир, поэтому границы кадра проверяются в этих осях.
+    const lx = dx * _cosA - dy * _sinA;
+    const ly = dx * _sinA + dy * _cosA;
+    const halfW = (W / z) * 0.5 + pad;
+    const halfH = (H / z) * 0.5 + pad;
+    return lx >= -halfW && lx <= halfW && ly >= -halfH && ly <= halfH;
 }
 
-// Экранные координаты → мировые.
+// Экранные координаты → мировые (с учётом поворота вида).
 export function screenToWorld(sx, sy) {
     const z = G.cam.zoom || 1;
+    syncAngle();
+    const c = cameraCenter();
+    const dx = (sx - W * 0.5) / z;
+    const dy = (sy - H * 0.5) / z;
     return {
-        x: G.cam.x + sx / z,
-        y: G.cam.y + sy / z
+        x: c.x + dx * _cosA + dy * _sinA,
+        y: c.y - dx * _sinA + dy * _cosA
     };
 }

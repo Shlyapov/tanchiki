@@ -1,7 +1,7 @@
 // Полёт снарядов: отскоки, попадания, урон и лучи.
 import { G } from '../../state.js';
 import { clamp } from '../../utils.js';
-import { toLocalProp, propBlocksPoint, pointOutsideBoundary, applyProjectileHullImpact } from '../../physics.js';
+import { toLocalProp, propBlocksPoint, sweepPropHit, pointOutsideBoundary, applyProjectileHullImpact } from '../../physics.js';
 import { canDamageTank } from './team.js';
 import { damageTank, damageProp, splashDamage } from './damage.js';
 import { spawnTurretHitParticles } from './particles.js';
@@ -110,15 +110,8 @@ function bounceSingleShape(b, shapeObj, originX, originY, angle) {
     const dist = Math.hypot(dx, dy);
 
     let nx, ny;
-    if (dist > 0.0001) {
-        nx = dx / dist;
-        ny = dy / dist;
-        const push = (b.r + 1) - dist;
-        if (push > 0) {
-            locPos.x += nx * push;
-            locPos.y += ny * push;
-        }
-    } else {
+    if (dist <= 0.0001) {
+        // Внутри прямоугольника — выталкиваем по ближайшей грани.
         const penX = hw - Math.abs(locPos.x);
         const penY = hh - Math.abs(locPos.y);
         if (penX < penY) {
@@ -129,6 +122,23 @@ function bounceSingleShape(b, shapeObj, originX, originY, angle) {
             nx = 0;
             ny = locPos.y >= 0 ? 1 : -1;
             locPos.y = ny * (hh + b.r + 1);
+        }
+    } else if (Math.abs(locPos.x) > hw && Math.abs(locPos.y) > hh) {
+        // Угол: попаданием считается весь расширенный прямоугольник (так же,
+        // как в sweepPropHit), поэтому выталкиваем за его пределы, иначе
+        // снаряд остаётся на кромке и «залипает», отражаясь каждый кадр.
+        nx = dx / dist;
+        ny = dy / dist;
+        locPos.x = (locPos.x >= 0 ? 1 : -1) * (hw + b.r + 2);
+        locPos.y = (locPos.y >= 0 ? 1 : -1) * (hh + b.r + 2);
+    } else {
+        // Грань: нормаль от ближайшей точки прямоугольника.
+        nx = dx / dist;
+        ny = dy / dist;
+        const push = (b.r + 1) - dist;
+        if (push > 0) {
+            locPos.x += nx * push;
+            locPos.y += ny * push;
         }
     }
 
@@ -146,10 +156,10 @@ function bounceSingleShape(b, shapeObj, originX, originY, angle) {
     b.vy = worldVel.y;
 }
 
-function bounceBulletOffProp(b, p) {
-    b.bounces--;
-    playWorldSound('ricochet_bounce', b.x, b.y, 1050);
-    spawnTurretHitParticles(b, null, b.x, b.y, { isProp: true });
+// Выталкивает снаряд из препятствия и отражает его скорость.
+// Общая функция для настоящих пуль и для предпросмотра рикошета.
+export function reflectBulletOffProp(b, p) {
+    if (!b || !p) return false;
 
     if (p.shape === 'compound' && Array.isArray(p.parts) && p.parts.length > 0) {
         for (const part of p.parts) {
@@ -161,12 +171,104 @@ function bounceBulletOffProp(b, p) {
             };
             if (propBlocksPoint(b.x, b.y, sub, b.r)) {
                 bounceSingleShape(b, part, sub.x, sub.y, sub.angle);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bounceSingleShape(b, p, p.x || 0, p.y || 0, p.angle || 0);
+    return true;
+}
+
+function bounceBulletOffProp(b, p) {
+    b.bounces--;
+    playWorldSound('ricochet_bounce', b.x, b.y, 1050);
+    spawnTurretHitParticles(b, null, b.x, b.y, { isProp: true });
+    reflectBulletOffProp(b, p);
+}
+
+// Предпросмотр рикошета: ведём виртуальный снаряд с тем же радиусом и той же
+// геометрией отскока, что и настоящую пулю. Так линии совпадают с попаданиями.
+export function buildRicochetPreview(startX, startY, dirX, dirY, totalRange, maxBounces = 2, shellRadius = 5.5) {
+    const segments = [];
+    const b = { x: startX, y: startY, vx: dirX, vy: dirY, r: shellRadius, bounces: 0 };
+    const props = (G.map && Array.isArray(G.map.props)) ? G.map.props : [];
+    const CHUNK = 16;
+    const GRACE_DIST = 28; // как у настоящих пуль: граница карты игнорируется в начале
+    let remDist = Math.max(40, totalRange);
+    let totalTraveled = 0;
+
+    for (let bounce = 0; bounce <= maxBounces; bounce++) {
+        if (remDist <= 0.5) break;
+
+        const fromX = b.x;
+        const fromY = b.y;
+        let traveled = 0;
+        let blocked = false;
+        let bounced = false;
+
+        while (traveled < remDist - 0.5) {
+            const chunk = Math.min(CHUNK, remDist - traveled);
+            const x1 = b.x;
+            const y1 = b.y;
+            const x2 = x1 + b.vx * chunk;
+            const y2 = y1 + b.vy * chunk;
+
+            // Та же непрерывная проверка отрезка, что и у настоящих пуль.
+            let blocker = null;
+            let bestT = Infinity;
+            for (const p of props) {
+                if (!p || !p.blocksBullets || p.isBorder) continue;
+                const t = sweepPropHit(x1, y1, x2, y2, p, b.r);
+                if (t !== null && t < bestT) {
+                    bestT = t;
+                    blocker = p;
+                }
+            }
+
+            if (blocker) {
+                const contactDist = chunk * bestT;
+                b.x = x1 + b.vx * contactDist;
+                b.y = y1 + b.vy * contactDist;
+                traveled += contactDist;
+                totalTraveled += contactDist;
+                blocked = true;
+
+                // Полпикселя внутрь — для стабильного выбора части compound.
+                b.x += b.vx * 0.5;
+                b.y += b.vy * 0.5;
+                if (bounce < maxBounces && reflectBulletOffProp(b, blocker)) {
+                    bounced = true;
+                }
+                break;
+            }
+
+            b.x = x2;
+            b.y = y2;
+            traveled += chunk;
+            totalTraveled += chunk;
+
+            if (totalTraveled > GRACE_DIST && isBulletOutsideMap(b)) {
+                blocked = true;
                 break;
             }
         }
-    } else {
-        bounceSingleShape(b, p, p.x || 0, p.y || 0, p.angle || 0);
+
+        segments.push({
+            x1: fromX,
+            y1: fromY,
+            x2: b.x,
+            y2: b.y,
+            hit: blocked,
+            bounceIndex: bounce
+        });
+
+        remDist -= traveled;
+        if (!bounced) break;
     }
+
+    return segments;
 }
 
 export function updateBullets(dt) {
@@ -199,35 +301,49 @@ export function updateBullets(dt) {
             spawnTurretHitParticles(b, null, b.x, b.y, { isProp: true });
         }
 
-        if (!dead && !inGrace && G.map && Array.isArray(G.map.props)) {
+        if (!dead && G.map && Array.isArray(G.map.props)) {
+            // Непрерывная проверка: ищем ближайшее препятствие на всём отрезке
+            // шага, иначе быстрая пуля проскакивает тонкие углы между кадрами.
+            const prevX = b.x - stepX;
+            const prevY = b.y - stepY;
+            let hitProp = null;
+            let hitT = Infinity;
+
             for (const p of G.map.props) {
                 if (!p || !p.blocksBullets || p.isBorder) continue;
+                const t = sweepPropHit(prevX, prevY, b.x, b.y, p, b.r);
+                if (t !== null && t < hitT) {
+                    hitT = t;
+                    hitProp = p;
+                }
+            }
 
-                const hit = propBlocksPoint(b.x, b.y, p, b.r);
+            if (hitProp) {
+                // Ставим снаряд в точку касания и сдвигаем на полпикселя внутрь,
+                // чтобы выбор части compound-объекта не зависел от округления.
+                const invLen = 1 / (stepDist || 1);
+                b.x = prevX + stepX * hitT + stepX * invLen * 0.5;
+                b.y = prevY + stepY * hitT + stepY * invLen * 0.5;
 
-                if (hit) {
-                    if (b.bounces > 0) {
-                        bounceBulletOffProp(b, p, dt);
-                    } else {
-                        damageProp(p, b.damage);
-                        spawnTurretHitParticles(b, null, b.x, b.y, { isProp: true });
-                        if (b.splash) splashDamage(b.x, b.y, b.splash, b.damage * 0.6, b.team, b.owner);
-                        const hitId = getHitSoundId(b.owner?.gunId, b.owner?.gun);
-                        if (hitId) playWorldSound(hitId, b.x, b.y, 1100);
-                        dead = true;
-                        break;
-                    }
+                if (b.bounces > 0) {
+                    bounceBulletOffProp(b, hitProp);
+                } else {
+                    damageProp(hitProp, b.damage);
+                    spawnTurretHitParticles(b, null, b.x, b.y, { isProp: true });
+                    if (b.splash) splashDamage(b.x, b.y, b.splash, b.damage, b.team, b.owner);
+                    const hitId = getHitSoundId(b.owner?.gunId, b.owner?.gun);
+                    if (hitId) playWorldSound(hitId, b.x, b.y, 1100);
+                    dead = true;
                 }
             }
         }
 
-                if (!dead) {
+        if (!dead) {
             const targets = [G.player, ...(G.allies || []), ...(G.bots || [])];
             for (const t of targets) {
                 if (!t || !t.alive || t.dead || t.spawnTimer > 0) continue;
                 // ЗАЩИТА ОТ САМОПОПАДАНИЯ: пуля не может задеть своего же владельца
                 if (t === b.owner) continue; 
-
                 const canDmg = canDamageTank(b, t);
                 // Обычные пули не бьют союзников.
                 if (!canDmg && !b.isFlame && !b.isFreeze) continue;
@@ -247,7 +363,8 @@ export function updateBullets(dt) {
 
                         applyBulletKnockback(t, b);
                         damageTank(t, b.damage, b.owner);
-                        if (b.splash) splashDamage(b.x, b.y, b.splash, b.damage * 0.6, b.team, b.owner);
+                        // Прямое попадание уже учтено — splash не суммируем с ним.
+                        if (b.splash) splashDamage(b.x, b.y, b.splash, b.damage * 0.6, b.team, b.owner, t);
 
                     } else {
                         // === СОЮЗНИК ===
@@ -257,7 +374,6 @@ export function updateBullets(dt) {
                         } else if (b.isFreeze) {
                             t.heatProgress = Math.max(0, (t.heatProgress || 0) - 0.25); 
                         }
-                        // Урона союзнику нет
                     }
 
                     spawnTurretHitParticles(b, t, b.x, b.y, { isProp: false });

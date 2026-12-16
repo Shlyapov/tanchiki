@@ -11,7 +11,6 @@ export function updateBot(b, dt) {
     if (b.slowTimer > 0) b.slowTimer = Math.max(0, b.slowTimer - dt);
     if (b._lockTimer > 0) b._lockTimer = Math.max(0, b._lockTimer - dt);
     if (b._poiHoldTimer > 0) b._poiHoldTimer = Math.max(0, b._poiHoldTimer - dt);
-    if (b.spawnTimer > 0) return;
 
     if (typeof b.vx !== 'number') b.vx = 0;
     if (typeof b.vy !== 'number') b.vy = 0;

@@ -51,7 +51,7 @@ export function getShotSoundId(gunId, gun) {
         case 'thunder': return 'thunder_shot';
         case 'railgun': return 'railgun_shot';
         case 'hammer': return 'hammer_shot';
-        default: return 'default_shot';
+        default: return;
     }
 }
 
@@ -61,5 +61,4 @@ export function getHitSoundId(gunId, gun) {
     if (id === 'smokey') return 'smokey_hit';
     if (id === 'ricochet') return 'ricochet_hit';
     if (id === 'twins') return null;
-    return 'default_hit';
 }

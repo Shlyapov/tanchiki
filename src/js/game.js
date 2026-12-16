@@ -7,21 +7,96 @@ import { updateBot } from './bots.js';
 import { makeTank } from './tank.js';
 import { soundManager, initGameSounds } from './audio/soundManager.js';
 import { G, K, mouse, isDmMode } from './state.js';
-import { stepTurretRotation } from './geometry.js';
+import { stepTurretRotation, normAngle } from './geometry.js';
 import { W, H } from './core/viewport.js';
-import { screenToWorld } from './core/camera.js';
+import { screenToWorld, MIN_ZOOM, MAX_ZOOM } from './core/camera.js';
 import { updateHUD } from './ui/hud.js';
 import { getAllTanksList, resolveSpawnPoint, respawnTank } from './core/spawn.js';
 import { render, resetMapBackground } from './render/renderer.js';
-import { getAimWorldPos } from './render/aim.js';
-import './core/input.js';
+import { getAimWorldPos, getMouseAimWorldPos } from './render/aim.js';
+import { stopRotatingCamera } from './core/input.js';
+
+// Отступ от края экрана, который всегда остаётся между корпусом и рамкой.
+const CAMERA_SCREEN_MARGIN = 24;
+// Скорость зума клавишами Q/E (единиц зума в секунду).
+const ZOOM_KEY_RATE = 0.9;
+let prevCA = GAME_CONFIG.cameraAhead;
+
+// Смещение центра камеры от танка в мировых единицах.
+// В обычной камере взгляд ведётся в сторону курсора пропорционально его
+// удалению от центра экрана; в режиме камеры по башне — по стволу (вверх
+// экрана), как раньше. Смещение ограничено так, чтобы корпус танка вместе
+// с отступом всегда оставался в кадре при любом зуме и соотношении сторон.
+function cameraLookAhead(p, zoom, camAngle, rotating, dt) {
+    let sx = 0;
+    let sy = 0;
+    let wantPx = 0;
+
+    if (rotating && !G.mouseAim) {
+        // Экранное направление ствола (R(camAngle) * dir) — как в рендерере.
+        const dx = Math.cos(p.turretAngle);
+        const dy = Math.sin(p.turretAngle);
+        const ca = Math.cos(camAngle);
+        const sa = Math.sin(camAngle);
+        sx = dx * ca - dy * sa;
+        sy = dx * sa + dy * ca;
+
+        const halfW = W * 0.5;
+        const halfH = H * 0.5;
+        // Расстояние от центра экрана до края вдоль взгляда.
+        const edgePx = Math.min(
+            Math.abs(sx) > 1e-6 ? halfW / Math.abs(sx) : Infinity,
+            Math.abs(sy) > 1e-6 ? halfH / Math.abs(sy) : Infinity
+        );
+        GAME_CONFIG.cameraAhead = prevCA;
+        wantPx = (GAME_CONFIG.cameraAhead || 0) * edgePx;
+    } else if (G.mouseAim) {
+        // Ведём камеру за курсором: направление — от центра экрана к курсору,
+        // величина — доля расстояния до курсора (курсор ближе к центру — камера
+        // почти по центру танка, дальше — сильнее смещается в его сторону).
+        const ux = mouse.x - W * 0.5;
+        const uy = mouse.y - H * 0.5;
+        const dist = Math.hypot(ux, uy);
+        GAME_CONFIG.cameraAhead = prevCA;
+        if (dist < 1e-3) return { x: 0, y: 0 };
+        sx = ux / dist;
+        sy = uy / dist;
+        wantPx = (GAME_CONFIG.cameraAhead || 0) * dist * zoom *2;
+    } else {
+        GAME_CONFIG.cameraAhead = 0;
+    }
+
+    const halfW = W * 0.5;
+    const halfH = H * 0.5;
+    // Радиус описанной окружности корпуса на экране + отступ.
+    const hull = p.hull;
+    const hullR = hull ? Math.hypot(hull.w, hull.h) * 0.5 : (p.r || 24);
+    const keepPx = hullR * zoom + CAMERA_SCREEN_MARGIN;
+
+    // Максимальный вынос, при котором корпус целиком остаётся в кадре.
+    const maxPx = Math.min(
+        Math.abs(sx) > 1e-6 ? (halfW - keepPx) / Math.abs(sx) : Infinity,
+        Math.abs(sy) > 1e-6 ? (halfH - keepPx) / Math.abs(sy) : Infinity
+    );
+    const aheadPx = Math.max(0, Math.min(wantPx, Math.max(0, maxPx)));
+    const aheadWorld = aheadPx / zoom;
+
+    // Экранное направление -> мировое (R(-camAngle) * dir).
+    const ca = Math.cos(camAngle);
+    const sa = Math.sin(camAngle);
+    return {
+        x: (sx * ca + sy * sa) * aheadWorld,
+        y: (-sx * sa + sy * ca) * aheadWorld
+    };
+}
 
 // Реэкспорт для обратной совместимости, пока модули не переведены на новые модули.
 export { G, K, mouse, isDmMode, stepTurretRotation, screenToWorld, respawnTank, updateHUD, render, getAimWorldPos };
 
 function updatePlayer(dt) {
     const p = G.player;
-    if (!p || !p.alive || p.dead || p.spawnTimer > 0) return;
+    
+    if (!p || !p.alive || p.dead) return;
 
     if (p.slowTimer > 0) p.slowTimer -= dt;
 
@@ -36,9 +111,13 @@ function updatePlayer(dt) {
     const prevAngle = p.angle;
     applyTankDriveAndGrip(p, moveInput, turnInput, dt);
     const angleChange = p.angle - prevAngle;
-    if (!G.mouseAim || angleChange !== 0) {
+    // В режиме вращающейся камеры поворот корпуса не тащит за собой башню,
+    // иначе прицел «уезжает» вместе с танком (камера же следует за башней).
+    if (!G.mouseAim || (angleChange !== 0 && !G.cam.rotate)) {
         p.turretAngle += angleChange;
     }
+
+    //if (p.slowTimer > 0 && angleChange > 0) p.slowTimer = 0;
 
     p.x += p.vx * dt;
     p.y += p.vy * dt;
@@ -47,14 +126,23 @@ function updatePlayer(dt) {
     const turretTurnRate = ((p.gun && typeof p.gun.turnRate === 'number') ? p.gun.turnRate : 3.5) * turretSlowMult;
     const turretAccel = turretTurnRate * 3.6;
 
-    if (G.mouseAim) {
+    if (G.mouseAim && G.cam.rotate) {
+        // Камера вращается вместе с башней, поэтому прицел относительный:
+        // цель угла накапливается из движения мыши (core/input.js), а башня
+        // доворачивается с обычной скоростью наведения.
+        if (typeof p._aimTargetAngle !== 'number') p._aimTargetAngle = p.turretAngle;
+        stepTurretRotation(p, p._aimTargetAngle, turretTurnRate, dt, turretAccel, 0.0005);
+    } else if (G.mouseAim) {
         const worldMouse = screenToWorld(mouse.x, mouse.y);
+        // Цель наведения — точка под курсором без выноса камеры, иначе камера,
+        // идущая к курсору, утаскивает цель и прицел смещается вместе с ней.
+        const aimMouse = getMouseAimWorldPos();
         // ДОБАВЛЯЕМ РАСЧЕТ ЦЕНТРА БАШНИ
         const offX = p.hull.turretOffsetX || 0;
         const tx = p.x + Math.cos(p.angle) * offX;
         const ty = p.y + Math.sin(p.angle) * offX;
         
-        let desired = Math.atan2(worldMouse.y - ty, worldMouse.x - tx); // <--- Меняем p.y на ty
+        let desired = Math.atan2(aimMouse.y - ty, aimMouse.x - tx); // <--- Меняем p.y на ty
 
         const targetPool = isDmMode()
             ? [...(G.bots || []), ...(G.allies || [])]
@@ -75,7 +163,9 @@ function updatePlayer(dt) {
         }
 
         const effectiveAccel = angleChange !== 0 ? turretAccel * 1.6 : turretAccel;
-        stepTurretRotation(p, desired, turretTurnRate, dt, effectiveAccel, 0.01);
+        // Мёртвая зона почти нулевая: прицел должен реагировать на самые мелкие
+        // движения мыши, особенно когда курсор далеко от танка.
+        stepTurretRotation(p, desired, turretTurnRate, dt, effectiveAccel, 0.0005);
     } else {
         const leftKey = K['KeyZ'] || K['Comma'];
         const rightKey = K['KeyX'] || K['Period'];
@@ -255,7 +345,7 @@ export function update(dt) {
             if (t.deathTimer <= 0) {
                 t.dead = false;
                 t.alive = false;
-                t.respawnTimer = GAME_CONFIG.respawnTime || 3.0;
+                t.respawnTimer = GAME_CONFIG.respawnTime || 4.0;
             }
         } else if (!t.alive) {
             t.respawnTimer = (t.respawnTimer || 0) - dt;
@@ -293,18 +383,39 @@ export function update(dt) {
        if (typeof G.cam.zoom !== 'number') G.cam.zoom = 1;
        if (typeof G.cam.targetZoom !== 'number') G.cam.targetZoom = G.cam.zoom;
     
+       // Клавиши Q/E — плавный зум (Q приближает, E отдаляет).
+       const zoomDir = (K['KeyE'] ? 1 : 0) - (K['KeyQ'] ? 1 : 0);
+       if (zoomDir !== 0) {
+           G.cam.targetZoom = clamp(G.cam.targetZoom + zoomDir * ZOOM_KEY_RATE * dt, MIN_ZOOM, MAX_ZOOM);
+       }
+
        const zoomK = 1 - Math.exp(-20 * dt);
        G.cam.zoom += (G.cam.targetZoom - G.cam.zoom) * zoomK;
     
        const z = G.cam.zoom;
-       G.cam.x = p.x - (W / z) * 0.5;
-       G.cam.y = p.y - (H / z) * 0.5;
+       // Поворот вида: в режиме «камера по башне» доворачиваем мир так,
+       // чтобы ствол смотрел вверх экрана. Угол считаем до позиции камеры,
+       // чтобы ограничение «танк в кадре» работало с тем же поворотом,
+       // которым мир будет отрисован.
+       if (typeof G.cam.angle !== 'number') G.cam.angle = 0;
+       const camTargetAngle = G.cam.rotate ? (-Math.PI / 2 - p.turretAngle) : 0;
+       const camAngleDelta = normAngle(camTargetAngle - G.cam.angle);
+       G.cam.angle += camAngleDelta/4 * (1 - Math.exp(-16 * dt));
+       if (Math.abs(camAngleDelta) < 1e-4) G.cam.angle = camTargetAngle;
+
+       // В обычном режиме камера следует за курсором, в режиме камеры по
+       // башне — за стволом. Сдвиг цели под курсором компенсируется в
+       // getMouseAimWorldPos(), поэтому прицел не зависит от выноса камеры.
+       const ahead = cameraLookAhead(p, z, G.cam.angle, Boolean(G.cam.rotate));
+       G.cam.x = p.x + ahead.x - (W / z) * 0.5;
+       G.cam.y = p.y + ahead.y - (H / z) * 0.5;
     }
     G.shake = Math.max(0, G.shake - 40 * dt);
 }
 
 export function startGame(mapXml, hullId, gunId, mode) {
     resetMapBackground();
+    _simAccumulator = 0;
     G.map = (mapXml && typeof mapXml === 'object' && !Array.isArray(mapXml) && Array.isArray(mapXml.boundary)) ? mapXml : parseMap(mapXml);
     G.mode = mode;
     G.scorePlayer = 0;
@@ -355,8 +466,10 @@ export function startGame(mapXml, hullId, gunId, mode) {
     const initZoom = G.cam.zoom || 1;
     G.cam.zoom = initZoom;
     G.cam.targetZoom = initZoom;
-    G.cam.x = G.player.x - (W / initZoom) * 0.5;
-    G.cam.y = G.player.y - (H / initZoom) * 0.5;
+    G.cam.angle = G.cam.rotate ? (-Math.PI / 2 - G.player.turretAngle) : 0;
+    const initAhead = cameraLookAhead(G.player, initZoom, G.cam.angle, Boolean(G.cam.rotate));
+    G.cam.x = G.player.x + initAhead.x - (W / initZoom) * 0.5;
+    G.cam.y = G.player.y + initAhead.y - (H / initZoom) * 0.5;
 
     G.state = 'playing';
     initGameSounds();
@@ -370,6 +483,7 @@ export function startGame(mapXml, hullId, gunId, mode) {
 export function endGame(win) {
     if (G.state !== 'playing') return;
     G.state = 'ended';
+    stopRotatingCamera();
     _wasDriving = false;
     soundManager.stopAllLoops();
     document.getElementById('overlay').style.display = 'flex';
@@ -390,8 +504,14 @@ let _fpsFrames = 0;
 let _fpsLastTime = performance.now();
 const fpsEl = document.getElementById('fpsCounter');
 
+// Фиксированный шаг симуляции: скорость игры не зависит от FPS пользователя.
+const FIXED_DT = 1 / 60;
+const MAX_SUBSTEPS = 8;
+const MAX_FRAME_DT = FIXED_DT * MAX_SUBSTEPS; // ~0.133 c — защита от «спирали смерти»
+let _simAccumulator = 0;
+
 function gameLoop(ts) {
-    const dt = Math.min(0.033, (ts - (gameLoop._last || ts)) / 1000);
+    const frameDt = Math.min(MAX_FRAME_DT, (ts - (gameLoop._last || ts)) / 1000);
     gameLoop._last = ts;
 
     // Считаем FPS для HTML-элемента (раз в секунду)
@@ -404,9 +524,27 @@ function gameLoop(ts) {
     }
 
     if (G.state === 'playing') {
-        update(dt);
+        _simAccumulator += frameDt;
+
+        let steps = 0;
+        while (_simAccumulator >= FIXED_DT - 1e-4 && steps < MAX_SUBSTEPS) {
+            update(FIXED_DT);
+            _simAccumulator -= FIXED_DT;
+            steps++;
+            if (G.state !== 'playing') break;
+        }
+
+        // Если не успели догнать — не копим долг, чтобы игра не «дёргалась».
+        if (steps >= MAX_SUBSTEPS || G.state !== 'playing') {
+            _simAccumulator = Math.min(_simAccumulator, FIXED_DT);
+        }
+
+        G._lastDt = frameDt; // сглаживание прицела по реальному кадру
         updateHUD();
+    } else {
+        _simAccumulator = 0;
     }
+
     if (G.state === 'playing' || G.state === 'ended') {
         render();
     }

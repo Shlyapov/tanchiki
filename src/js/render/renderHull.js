@@ -2,6 +2,7 @@ import { clamp, rrect } from '../utils.js';
 import { G } from '../state.js';
 import { ALLY_NAMES, ENEMY_NAMES, pickRandomName } from '../names.js';
 import { getTintedImage } from './assets.js';
+import { isAmmoGun } from '../systems/combat/ammo.js';
 
 function getHudScale() {
     const z = (G && G.cam && typeof G.cam.zoom === 'number' && G.cam.zoom > 0) ? G.cam.zoom : 1;
@@ -14,7 +15,10 @@ export function drawTankReloadBar(c, t, by) {
     const isCharging = Boolean(t.isCharging && (t.chargeDuration || 0) > 0);
     let ratio = 1;
 
-    if (g.isIsida) { ratio = 1; } 
+    if (isAmmoGun(g)) {
+        ratio = clamp((typeof t.ammo === 'number' ? t.ammo : g.ammoMax) / g.ammoMax, 0, 1);
+    } 
+    else if (g.isIsida) { ratio = 1; } 
     else if (isCharging) { ratio = 1 - clamp((t.chargeTime || 0) / t.chargeDuration, 0, 1); } 
     else if (g.clipSize) {
         if ((t.clipReloadTimer || 0) > 0) ratio = 1 - clamp(t.clipReloadTimer / (g.clipReload || 2.2), 0, 1);

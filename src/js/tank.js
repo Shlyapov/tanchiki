@@ -52,9 +52,10 @@ export function makeTank(x, y, team, hullId, gunId) {
         angle: team === 'player' || team === 'ally' ? 0 : Math.PI,
         turretAngle: team === 'player' || team === 'ally' ? 0 : Math.PI,
         turretTurnVel: 0, hp: hull.hp, maxHp: hull.hp, cooldown: 0,
-        ammo: gun.clipSize || 0, clipReloadTimer: 0, isCharging: false, chargeTime: 0, chargeDuration: 0,
+        ammo: gun.ammoMax || gun.clipSize || 0, clipReloadTimer: 0, isCharging: false, chargeTime: 0, chargeDuration: 0,
         _isidaFiring: false, _isidaLockedTarget: null, _isidaLockedKind: null, _isidaIdleOrb: null,
-        alive: true, dead: false, spawnTimer: 1.0, deathTimer: 0, respawnTimer: 0,
+        _ammoEmpty: false, _ammoTrigger: false,
+        alive: true, dead: false, spawnTimer: 1.2, deathTimer: 0, respawnTimer: 0,
         r: Math.max(hull.w, hull.h) * 0.45, vx: 0, vy: 0,
         strafe: Math.random() < 0.5 ? 1 : -1, 
         strafeTimer: 1 + Math.random() * 2,  
@@ -134,7 +135,9 @@ export function drawTank(c, t) {
     c.translate(t.x, t.y);
     c.drawImage(tempTankCanvas, -128, -128);
     
-    // 4. Рисуем UI (ХП, ники) ПОВЕРХ эффектов на основном холсте
+    // 4. Рисуем UI (ХП, ники) ПОВЕРХ эффектов на основном холсте.
+    // Компенсируем поворот вида, чтобы подписи не наклонялись вместе с миром.
+    c.rotate(-(G.cam.angle || 0));
     drawTankUI(c, t, pal, isPlayerTank, isFriendly);
     
     c.restore();

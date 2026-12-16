@@ -1,7 +1,7 @@
 import { G } from '../state.js';
 import { clamp, TAU } from '../utils.js';
 import { ctx, W, H } from '../core/viewport.js';
-import { isInCameraView } from '../core/camera.js';
+import { isInCameraView, cameraCenter } from '../core/camera.js';
 import { drawMapProp } from './renderProp.js';
 import { drawTank } from '../tank.js';
 import { getTintedImage } from './assets.js';
@@ -21,14 +21,14 @@ function drawBeam(c, beam) {
     if (beam.isIsida) {
         c.globalAlpha = beam.life / (beam.maxLife || 0.04);
         c.strokeStyle = beam.color;
-        c.lineWidth = beam.kind === 'idle' ? 2.5 : 4.0;
+        c.lineWidth = beam.kind === 'idle' ? 4.5 : 5.0;
         c.beginPath();
         c.moveTo(beam.x1, beam.y1);
         c.lineTo(beam.x2, beam.y2);
         c.stroke();
 
         c.globalAlpha = beam.life / (beam.maxLife || 0.04);
-        c.lineWidth = beam.kind === 'idle' ? 2.0 : 3.5;
+        c.lineWidth = beam.kind === 'idle' ? 3.0 : 4.5;
         c.beginPath();
         c.moveTo(beam.x1, beam.y1);
         c.lineTo(beam.x2, beam.y2);
@@ -53,12 +53,18 @@ export function render() {
     if (G.state === 'menu' || !G.map) return;
 
     const z = G.cam.zoom || 1;
+    const camAngle = G.cam.angle || 0;
     const shakeX = G.shake > 0.05 ? (Math.random() - 0.5) * G.shake : 0;
     const shakeY = G.shake > 0.05 ? (Math.random() - 0.5) * G.shake : 0;
 
+    const camCenter = cameraCenter();
     ctx.save();
+    // Поворот вокруг центра экрана: в режиме «камера по башне» мир
+    // доворачивается так, что башня смотрит вверх.
+    ctx.translate(W * 0.5, H * 0.5);
     ctx.scale(z, z);
-    ctx.translate(-G.cam.x + shakeX, -G.cam.y + shakeY);
+    if (camAngle) ctx.rotate(camAngle);
+    ctx.translate(-camCenter.x + shakeX, -camCenter.y + shakeY);
 
     // --- КЭШ ФОНА КАРТЫ ---
     if (!mapBgCanvas) {
@@ -227,7 +233,7 @@ export function render() {
     }
     ctx.globalAlpha = 1;
 
-    if (G.state === 'playing') {
+    if (G.state === 'playing' && G.mouseAim) {
         drawAimIndicator(ctx, G._lastDt || 1 / 60);
     }
 

@@ -12,6 +12,8 @@
     box-shadow: 0 14px 34px rgba(0, 0, 0, 0.52);
     backdrop-filter: blur(10px);
     font-variant-numeric: tabular-nums;
+    pointer-events: none; /* Allows clicks and hovers to pass right through */
+    user-select: none;
 }
 
 .hud-top, .hud-personal {

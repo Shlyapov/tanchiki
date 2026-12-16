@@ -8,33 +8,53 @@ export function normAngle(a) {
 }
 
 // Плавное вращение башни с ускорением/торможением.
-export function stepTurretRotation(t, desiredAngle, maxSpeed, dt, accelRate = 12, deadzone = 0.01) {
+export function stepTurretRotation(t, desiredAngle, maxSpeed, dt, accelRate = 12, deadzone = 0.01, turretTurnUpRate) {
     if (!t) return;
     if (typeof t.turretTurnVel !== 'number') t.turretTurnVel = 0;
+
+    const gunTurnUpRate = (t.gun && typeof t.gun.turretTurnUpRate === 'number')
+        ? t.gun.turretTurnUpRate
+        : turretTurnUpRate;
+    const turnUpRate = (typeof gunTurnUpRate === 'number') ? gunTurnUpRate : accelRate;
 
     let delta = (desiredAngle - t.turretAngle) % TAU;
     if (delta > Math.PI) delta -= TAU;
     if (delta < -Math.PI) delta += TAU;
 
-    if (Math.abs(delta) <= deadzone && Math.abs(t.turretTurnVel) < 0.05) {
+    const absDelta = Math.abs(delta);
+    const dir = Math.sign(delta);
+
+    // 1. Instant stop when inside the deadzone
+    if (absDelta <= deadzone) {
+        if (delta !== 0) t.turretAngle += delta;
         t.turretTurnVel = 0;
         return;
     }
 
-    const absDelta = Math.abs(delta);
-    const dir = Math.sign(delta);
+    // 2. Instant stop if the player reverses direction (fixes overturning)
+    if (t.turretTurnVel !== 0 && Math.sign(t.turretTurnVel) !== dir) {
+        t.turretTurnVel = 0;
+    }
 
-    const stopSpeed = Math.sqrt(Math.max(0, 2 * accelRate * 0.65 * Math.max(0, absDelta - deadzone)));
+    const stopSpeed = Math.sqrt(Math.max(0, 2 * turnUpRate * 0.65 * Math.max(0, absDelta - deadzone)));
     const targetVel = dir * Math.min(maxSpeed, stopSpeed);
 
-    const maxVelDelta = accelRate * dt;
-    const velDiff = targetVel - t.turretTurnVel;
-    t.turretTurnVel += clamp(velDiff, -maxVelDelta, maxVelDelta);
+    // 3. Asymmetric acceleration: spin up slowly, but clamp down immediately when stopping
+    if (Math.abs(targetVel) > Math.abs(t.turretTurnVel)) {
+        const maxVelDelta = turnUpRate * dt;
+        const velDiff = targetVel - t.turretTurnVel;
+        t.turretTurnVel += clamp(velDiff, -maxVelDelta, maxVelDelta);
+    } else {
+        t.turretTurnVel = targetVel;
+    }
 
     let step = t.turretTurnVel * dt;
-    if (Math.abs(step) > absDelta && Math.abs(t.turretTurnVel) <= maxSpeed * 0.45) {
-        step = delta;
-        t.turretTurnVel *= Math.exp(-10 * dt);
+    
+    // Prevent stepping past desiredAngle on the final frame
+    if (Math.abs(step) >= absDelta) {
+        t.turretAngle = desiredAngle;
+        t.turretTurnVel = 0;
+        return;
     }
 
     t.turretAngle += step;

@@ -12,3 +12,8 @@ Thumbs.db
 # NOTE: `dist/` and parts of `node_modules/` are currently tracked in git,
 # so this file does not hide changes to them. To untrack generated output:
 #   git rm -r --cached dist node_modules
+
+opencode.json
+памятка.docx
+
+AGENTS.md

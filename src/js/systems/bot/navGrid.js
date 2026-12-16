@@ -95,7 +95,15 @@ export function ensureNavGrid(botRadius = 24) {
     if (!G.map) return null;
     const propsCount = Array.isArray(G.map.props) ? G.map.props.length : 0;
     const boundaryLen = Array.isArray(G.map.boundary) ? G.map.boundary.length : 0;
-    const key = `${G.map.w}x${G.map.h}|p:${propsCount}|b:${boundaryLen}|r:${Math.round(botRadius)}`;
+
+    // Одна сетка на карту: строим её под самый крупный корпус в бою.
+    // Иначе у ботов разных корпусов сетка пересобирается несколько раз в секунду.
+    let gridRadius = botRadius;
+    for (const t of [ ...(G.bots || []), ...(G.allies || []) ]) {
+        if (t && typeof t.r === 'number' && t.r > gridRadius) gridRadius = t.r;
+    }
+
+    const key = `${G.map.w}x${G.map.h}|p:${propsCount}|b:${boundaryLen}|r:${Math.ceil(gridRadius)}`;
 
     if (NAV_GRID.key === key && NAV_GRID.walkable) {
         return NAV_GRID;
@@ -113,7 +121,7 @@ export function ensureNavGrid(botRadius = 24) {
             const wx = (c + 0.5) * cell;
             const wy = (r + 0.5) * cell;
             const idx = r * cols + c;
-            if (!isPointBlockedForBot(wx, wy, botRadius, 20)) {
+            if (!isPointBlockedForBot(wx, wy, gridRadius, 20)) {
                 walkable[idx] = 1;
                 const clear = getMinWallClearance(wx, wy);
                 wallPenalty[idx] = clear < 105 ? (105 - clear) * 3.0 : 0;

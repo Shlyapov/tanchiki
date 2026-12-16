@@ -14,7 +14,8 @@ export const G = {
     bullets: [],
     beams: [],
     particles: [],
-    cam: { x: 0, y: 0, zoom: 1, targetZoom: 1 },
+    // angle — текущий поворот вида (радианы), rotate — режим «камера по башне» (V).
+    cam: { x: 0, y: 0, zoom: 1, targetZoom: 1, angle: 0, rotate: false },
     shake: 0,
     kills: 0,
     deaths: 0,
