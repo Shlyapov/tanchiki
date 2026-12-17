@@ -51,6 +51,11 @@ export function damageTank(t, amount, attacker = null, allowSelf = false) {
     if (!t || !t.alive || t.dead || t.spawnTimer > 0) return;
     if (typeof amount !== 'number' || Number.isNaN(amount)) return;
     if (attacker && isSameTeam(attacker, t) && !(allowSelf && attacker === t)) return;
+    t._dangerDirty = true;
+    if (attacker && attacker !== t) {
+        t._lastAttacker = attacker;
+        t._lastAttackedAt = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+    }
     t.hp -= amount;
     if (t.hp <= 0) {
         stopTankStreamLoops(t);

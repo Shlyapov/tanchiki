@@ -7,6 +7,7 @@ import { hasMapLineOfSight } from './los.js';
 import { damageTank, healTank, needsHealing } from './damage.js';
 import { spawnHealPlus } from './particles.js';
 import { getWorldVolumeScale } from './sounds.js';
+import { getBotDanger } from './threat.js';
 
 export function isIsidaTargetStillValid(t, cand, kind) {
     if (!cand || cand === t || !cand.alive || cand.dead || cand.spawnTimer > 0) return false;
@@ -30,22 +31,37 @@ export function findIsidaTarget(t) {
     const g = t.gun;
     const range = g.range || 180;
     const cone = g.beamCone || 0.42;
-    const allTanks = [...new Set([G.player, ...(G.allies || []), ...(G.bots || [])].filter(Boolean))];
+    const allTanks = [];
+    if (G.player) allTanks.push(G.player);
+    if (Array.isArray(G.allies)) for (const a of G.allies) if (a) allTanks.push(a);
+    if (Array.isArray(G.bots)) for (const b of G.bots) if (b) allTanks.push(b);
 
-    const alliesList = isFreeForAll()
+    const ffa = isFreeForAll();
+    const alliesList = ffa
         ? []
         : allTanks.filter(x => x !== t && isSameTeam(t, x));
 
-    const enemiesList = isFreeForAll()
+    const enemiesList = ffa
         ? allTanks.filter(x => x !== t)
         : allTanks.filter(x => x !== t && !isSameTeam(t, x));
 
-    // Бот с HP < 50% ставит атаку (вампиризм) выше лечения союзников
-    const prioritizeCombat = (t !== G.player) && ((t.hp / (t.maxHp || 100)) < 0.5);
+    // Под угрозой бот сначала сражается (вампиризм), без угрозы — лечит союзников.
+    const prioritizeCombat = (t !== G.player) && getBotDanger(t).underDanger;
 
     if (t._isidaLockedTarget && isIsidaTargetStillValid(t, t._isidaLockedTarget, t._isidaLockedKind)) {
-        // Если у бота стало мало HP и он держит луч на союзнике — разрешаем переключиться на врага
-        if (!(prioritizeCombat && t._isidaLockedKind === 'heal' && enemiesList.length > 0)) {
+        let keepLock = true;
+        if (prioritizeCombat) {
+            // Стала опасность, а луч держим на союзнике — пробуем переключиться на врага.
+            if (t._isidaLockedKind === 'heal' && enemiesList.some(e => canDamageTank(t, e))) {
+                keepLock = false;
+            }
+        } else if (t._isidaLockedKind === 'drain') {
+            // Угроза пропала и есть раненый союзник — возвращаемся к лечению.
+            const hasWoundedAlly = alliesList.some(a =>
+                a && a !== t && a.alive && !a.dead && (a.spawnTimer || 0) <= 0 && needsHealing(a, t));
+            if (hasWoundedAlly) keepLock = false;
+        }
+        if (keepLock) {
             return { tank: t._isidaLockedTarget, kind: t._isidaLockedKind };
         }
     }
