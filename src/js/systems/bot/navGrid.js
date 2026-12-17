@@ -5,14 +5,35 @@ import { normAngle } from '../../geometry.js';
 import { pointInPolygon } from '../../xml-parser.js';
 import { toLocalProp, toWorldOffset, propBlocksPoint } from '../../physics.js';
 
+const NAV_CELL = 84;
+
 const NAV_GRID = {
     key: '',
-    cell: 120,
+    mapRef: null,
+    cell: NAV_CELL,
     cols: 0,
     rows: 0,
     walkable: null,
-    wallPenalty: null
+    wallPenalty: null,
+    nearestWalkable: null
 };
+
+const SCRATCH = {
+    size: 0,
+    gScore: null,
+    fScore: null,
+    cameFrom: null,
+    state: null,
+    heap: null,
+    heapPos: null,
+    tankPenalty: null,
+    heapSize: 0
+};
+
+const DIRS = [
+    [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+    [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]
+];
 
 function getAllLivingTanks() {
     return [G.player, ...(G.allies || []), ...(G.bots || [])]
@@ -91,6 +112,43 @@ function getMinWallClearance(cx, cy) {
     return minDist;
 }
 
+function buildNearestWalkable(walkable, cols, rows) {
+    const total = cols * rows;
+    const nearest = new Int32Array(total);
+    nearest.fill(-1);
+    const queue = new Int32Array(total);
+    let head = 0;
+    let tail = 0;
+
+    for (let i = 0; i < total; i++) {
+        if (walkable[i]) {
+            nearest[i] = i;
+            queue[tail++] = i;
+        }
+    }
+
+    while (head < tail) {
+        const cur = queue[head++];
+        const cr = Math.floor(cur / cols);
+        const cc = cur % cols;
+        const src = nearest[cur];
+        for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+                if (dr === 0 && dc === 0) continue;
+                const nr = cr + dr;
+                const nc = cc + dc;
+                if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+                const nIdx = nr * cols + nc;
+                if (nearest[nIdx] !== -1) continue;
+                nearest[nIdx] = src;
+                queue[tail++] = nIdx;
+            }
+        }
+    }
+
+    return nearest;
+}
+
 export function ensureNavGrid(botRadius = 24) {
     if (!G.map) return null;
     const propsCount = Array.isArray(G.map.props) ? G.map.props.length : 0;
@@ -99,19 +157,18 @@ export function ensureNavGrid(botRadius = 24) {
     // Одна сетка на карту: строим её под самый крупный корпус в бою.
     // Иначе у ботов разных корпусов сетка пересобирается несколько раз в секунду.
     let gridRadius = botRadius;
-    for (const t of [ ...(G.bots || []), ...(G.allies || []) ]) {
+    for (const t of [...(G.bots || []), ...(G.allies || [])]) {
         if (t && typeof t.r === 'number' && t.r > gridRadius) gridRadius = t.r;
     }
 
-    const key = `${G.map.w}x${G.map.h}|p:${propsCount}|b:${boundaryLen}|r:${Math.ceil(gridRadius)}`;
-
-    if (NAV_GRID.key === key && NAV_GRID.walkable) {
+    const key = `${Math.round(G.map.w)}x${Math.round(G.map.h)}|p:${propsCount}|b:${boundaryLen}|r:${Math.ceil(gridRadius)}`;
+    if (NAV_GRID.mapRef === G.map && NAV_GRID.key === key && NAV_GRID.walkable) {
         return NAV_GRID;
     }
 
-    const cell = 120;
-    const cols = Math.max(4, Math.floor(G.map.w / cell));
-    const rows = Math.max(4, Math.floor(G.map.h / cell));
+    const cell = NAV_CELL;
+    const cols = Math.max(4, Math.ceil(G.map.w / cell));
+    const rows = Math.max(4, Math.ceil(G.map.h / cell));
     const total = cols * rows;
     const walkable = new Uint8Array(total);
     const wallPenalty = new Float32Array(total);
@@ -125,18 +182,18 @@ export function ensureNavGrid(botRadius = 24) {
                 walkable[idx] = 1;
                 const clear = getMinWallClearance(wx, wy);
                 wallPenalty[idx] = clear < 105 ? (105 - clear) * 3.0 : 0;
-            } else {
-                walkable[idx] = 0;
             }
         }
     }
 
+    NAV_GRID.mapRef = G.map;
     NAV_GRID.key = key;
     NAV_GRID.cell = cell;
     NAV_GRID.cols = cols;
     NAV_GRID.rows = rows;
     NAV_GRID.walkable = walkable;
     NAV_GRID.wallPenalty = wallPenalty;
+    NAV_GRID.nearestWalkable = buildNearestWalkable(walkable, cols, rows);
     return NAV_GRID;
 }
 
@@ -154,66 +211,250 @@ export function cellToWorld(grid, c, r) {
 }
 
 function findNearestWalkableCell(grid, c0, r0) {
-    const startIdx = r0 * grid.cols + c0;
-    if (grid.walkable[startIdx]) return { c: c0, r: r0 };
+    const cols = grid.cols;
+    const rows = grid.rows;
+    const idx = clamp(r0, 0, rows - 1) * cols + clamp(c0, 0, cols - 1);
+    if (grid.walkable[idx]) return { c: c0, r: r0 };
 
-    let best = null;
-    let bestD2 = Infinity;
-    for (let r = 0; r < grid.rows; r++) {
-        for (let c = 0; c < grid.cols; c++) {
-            if (!grid.walkable[r * grid.cols + c]) continue;
-            const d2 = (c - c0) * (c - c0) + (r - r0) * (r - r0);
-            if (d2 < bestD2) {
+    const nearIdx = grid.nearestWalkable ? grid.nearestWalkable[idx] : -1;
+    if (nearIdx < 0) return null;
+    return {
+        c: nearIdx % cols,
+        r: Math.floor(nearIdx / cols)
+    };
+}
+
+function isSolidPoint(x, y) {
+    if (!G.map || !Array.isArray(G.map.props)) return false;
+    for (const p of G.map.props) {
+        if (!p || !p.solid || p.isBorder) continue;
+        if (propBlocksPoint(x, y, p, 0)) return true;
+    }
+    return false;
+}
+
+function isSolidLineClear(x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 0.001) return !isSolidPoint(x1, y1);
+    const steps = Math.max(1, Math.ceil(dist / 20));
+    for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        if (isSolidPoint(x1 + dx * t, y1 + dy * t)) return false;
+    }
+    return true;
+}
+
+// Подбирает проходимую клетку рядом с точкой так, чтобы между ними не было
+// стены/препятствия. Иначе у тонкого препятствия можно выбрать клетку по
+// другую сторону.
+function findVisibleWalkableCell(grid, x, y) {
+    const raw = worldToCell(grid, x, y);
+    const cols = grid.cols;
+    const rows = grid.rows;
+    const rawCenter = cellToWorld(grid, raw.c, raw.r);
+
+    if (grid.walkable[raw.r * cols + raw.c] && isSolidLineClear(x, y, rawCenter.x, rawCenter.y)) {
+        return raw;
+    }
+
+    for (let ring = 1; ring <= 5; ring++) {
+        let best = null;
+        let bestD2 = Infinity;
+        for (let r = raw.r - ring; r <= raw.r + ring; r++) {
+            if (r < 0 || r >= rows) continue;
+            for (let c = raw.c - ring; c <= raw.c + ring; c++) {
+                if (c < 0 || c >= cols) continue;
+                if (Math.max(Math.abs(r - raw.r), Math.abs(c - raw.c)) !== ring) continue;
+                if (!grid.walkable[r * cols + c]) continue;
+                const wx = (c + 0.5) * grid.cell;
+                const wy = (r + 0.5) * grid.cell;
+                const d2 = (wx - x) * (wx - x) + (wy - y) * (wy - y);
+                if (d2 >= bestD2) continue;
+                if (!isSolidLineClear(x, y, wx, wy)) continue;
                 bestD2 = d2;
                 best = { c, r };
             }
         }
+        if (best) return best;
     }
-    return best;
+
+    return findNearestWalkableCell(grid, raw.c, raw.r);
+}
+
+export function isSegmentClearForBot(x1, y1, x2, y2, r, margin = 16) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 0.001) return !isPointBlockedForBot(x1, y1, r, margin);
+    const step = Math.max(22, (r || 24) * 1.15);
+    const steps = Math.max(1, Math.ceil(dist / step));
+    for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        if (isPointBlockedForBot(x1 + dx * t, y1 + dy * t, r, margin)) return false;
+    }
+    return true;
+}
+
+function smoothPath(points, r) {
+    if (!points || points.length <= 2) return points;
+    const out = [points[0]];
+    let anchor = 0;
+
+    while (anchor < points.length - 1) {
+        let next = anchor + 1;
+        const maxSkip = Math.min(points.length - 1, anchor + 8);
+        for (let j = maxSkip; j > anchor + 1; j--) {
+            if (isSegmentClearForBot(
+                points[anchor].x, points[anchor].y,
+                points[j].x, points[j].y,
+                r, 16
+            )) {
+                next = j;
+                break;
+            }
+        }
+        out.push(points[next]);
+        anchor = next;
+    }
+
+    return out;
+}
+
+function ensureScratch(size) {
+    if (SCRATCH.size === size && SCRATCH.gScore) return SCRATCH;
+    SCRATCH.size = size;
+    SCRATCH.gScore = new Float32Array(size);
+    SCRATCH.fScore = new Float32Array(size);
+    SCRATCH.cameFrom = new Int32Array(size);
+    SCRATCH.state = new Uint8Array(size);
+    SCRATCH.heap = new Int32Array(size);
+    SCRATCH.heapPos = new Int32Array(size);
+    SCRATCH.tankPenalty = new Float32Array(size);
+    SCRATCH.heapSize = 0;
+    return SCRATCH;
+}
+
+function heapInsertOrDecrease(sc, idx) {
+    const heap = sc.heap;
+    const heapPos = sc.heapPos;
+    const f = sc.fScore;
+    let i = heapPos[idx];
+    if (i < 0) {
+        i = sc.heapSize++;
+        heap[i] = idx;
+        heapPos[idx] = i;
+    }
+
+    const fIdx = f[idx];
+    while (i > 0) {
+        const p = (i - 1) >> 1;
+        const pIdx = heap[p];
+        if (f[pIdx] <= fIdx) break;
+        heap[i] = pIdx;
+        heapPos[pIdx] = i;
+        i = p;
+    }
+    heap[i] = idx;
+    heapPos[idx] = i;
+}
+
+function heapPop(sc) {
+    const heap = sc.heap;
+    const heapPos = sc.heapPos;
+    const f = sc.fScore;
+    const top = heap[0];
+    heapPos[top] = -1;
+    sc.heapSize--;
+
+    if (sc.heapSize > 0) {
+        const last = heap[sc.heapSize];
+        let i = 0;
+        while (true) {
+            const left = i * 2 + 1;
+            if (left >= sc.heapSize) break;
+            const right = left + 1;
+            let child = left;
+            if (right < sc.heapSize && f[heap[right]] < f[heap[left]]) child = right;
+            if (f[last] <= f[heap[child]]) break;
+            heap[i] = heap[child];
+            heapPos[heap[i]] = i;
+            i = child;
+        }
+        heap[i] = last;
+        heapPos[last] = i;
+    }
+
+    return top;
 }
 
 export function findAStarPath(b, targetX, targetY) {
     const grid = ensureNavGrid(b.r || 24);
     if (!grid) return [{ x: targetX, y: targetY }];
+    const radius = b.r || 24;
 
-    const sRaw = worldToCell(grid, b.x, b.y);
-    const gRaw = worldToCell(grid, targetX, targetY);
-    const start = findNearestWalkableCell(grid, sRaw.c, sRaw.r);
-    const goal = findNearestWalkableCell(grid, gRaw.c, gRaw.r);
-    if (!start || !goal) return [{ x: targetX, y: targetY }];
+    // Если до цели можно доехать по прямой — не строим маршрут по сетке.
+    if (!isPointBlockedForBot(targetX, targetY, radius, 14) &&
+        isSegmentClearForBot(b.x, b.y, targetX, targetY, radius, 16)) {
+        return [{ x: targetX, y: targetY }];
+    }
+
+    const start = findVisibleWalkableCell(grid, b.x, b.y);
+    const goal = findVisibleWalkableCell(grid, targetX, targetY);
+    if (!start || !goal) return [];
 
     const cols = grid.cols;
     const rows = grid.rows;
     const size = cols * rows;
-    const gScore = new Float32Array(size);
-    const fScore = new Float32Array(size);
-    const cameFrom = new Int32Array(size);
-    const closed = new Uint8Array(size);
-    const open = [];
+    const sc = ensureScratch(size);
+    const { gScore, fScore, cameFrom, state, heap, heapPos, tankPenalty } = sc;
 
     gScore.fill(Infinity);
     fScore.fill(Infinity);
     cameFrom.fill(-1);
+    state.fill(0);
+    heapPos.fill(-1);
+    tankPenalty.fill(0);
+    sc.heapSize = 0;
 
-    const otherTanks = getAllLivingTanks().filter(t => t !== b);
-    const tankPenalty = new Float32Array(size);
-    for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-            const pt = cellToWorld(grid, c, r);
-            let pen = 0;
-            for (const other of otherTanks) {
-                const d = Math.hypot(pt.x - other.x, pt.y - other.y);
-                if (d < 185) {
-                    pen += (185 - d) * 0.05;
-                }
+    const cell = grid.cell;
+
+    // Штрафы за близость к другим танкам считаем только в локальных
+    // окрестностях танков, а не перебором каждой клетки карты.
+    const allTanks = [G.player, ...(G.allies || []), ...(G.bots || [])];
+    for (const other of allTanks) {
+        if (!other || other === b || !other.alive || other.dead || (other.spawnTimer || 0) > 0) continue;
+        const rad = 185;
+        const minC = Math.max(0, Math.floor((other.x - rad) / cell));
+        const maxC = Math.min(cols - 1, Math.floor((other.x + rad) / cell));
+        const minR = Math.max(0, Math.floor((other.y - rad) / cell));
+        const maxR = Math.min(rows - 1, Math.floor((other.y + rad) / cell));
+        for (let rr = minR; rr <= maxR; rr++) {
+            const wy = (rr + 0.5) * cell;
+            const ddy = wy - other.y;
+            for (let cc = minC; cc <= maxC; cc++) {
+                const wx = (cc + 0.5) * cell;
+                const d = Math.hypot(wx - other.x, ddy);
+                if (d < rad) tankPenalty[rr * cols + cc] += (rad - d) * 0.05;
             }
-            if (typeof b._stuckSpotX === 'number' && typeof b._stuckSpotY === 'number') {
-                const sd = Math.hypot(pt.x - b._stuckSpotX, pt.y - b._stuckSpotY);
-                if (sd < 210) {
-                    pen += (210 - sd) * 0.08;
-                }
+        }
+    }
+
+    if (typeof b._stuckSpotX === 'number' && typeof b._stuckSpotY === 'number') {
+        const rad = 210;
+        const minC = Math.max(0, Math.floor((b._stuckSpotX - rad) / cell));
+        const maxC = Math.min(cols - 1, Math.floor((b._stuckSpotX + rad) / cell));
+        const minR = Math.max(0, Math.floor((b._stuckSpotY - rad) / cell));
+        const maxR = Math.min(rows - 1, Math.floor((b._stuckSpotY + rad) / cell));
+        for (let rr = minR; rr <= maxR; rr++) {
+            const wy = (rr + 0.5) * cell;
+            const ddy = wy - b._stuckSpotY;
+            for (let cc = minC; cc <= maxC; cc++) {
+                const wx = (cc + 0.5) * cell;
+                const d = Math.hypot(wx - b._stuckSpotX, ddy);
+                if (d < rad) tankPenalty[rr * cols + cc] += (rad - d) * 0.08;
             }
-            tankPenalty[r * cols + c] = pen;
         }
     }
 
@@ -221,70 +462,85 @@ export function findAStarPath(b, targetX, targetY) {
     const goalIdx = goal.r * cols + goal.c;
     gScore[startIdx] = 0;
     fScore[startIdx] = Math.hypot(goal.c - start.c, goal.r - start.r);
-    open.push(startIdx);
-
-    const dirs = [
-        [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
-        [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]
-    ];
+    state[startIdx] = 1;
+    heap[0] = startIdx;
+    heapPos[startIdx] = 0;
+    sc.heapSize = 1;
 
     let iterations = 0;
-    while (open.length > 0 && iterations++ < 2500) {
-        let bestPos = 0;
-        let cur = open[0];
-        let bestF = fScore[cur];
-        for (let i = 1; i < open.length; i++) {
-            const idx = open[i];
-            if (fScore[idx] < bestF) {
-                bestF = fScore[idx];
-                cur = idx;
-                bestPos = i;
-            }
-        }
+    const maxIterations = Math.min(Math.max(size * 2, 600), 8000);
+    let foundGoal = startIdx === goalIdx;
+    let bestIdx = startIdx;
+    let bestH = fScore[startIdx];
+
+    while (sc.heapSize > 0 && iterations++ < maxIterations) {
+        const cur = heapPop(sc);
+        state[cur] = 2;
 
         if (cur === goalIdx) {
-            const pts = [];
-            let trace = cur;
-            while (trace !== -1 && trace !== startIdx) {
-                const tr = Math.floor(trace / cols);
-                const tc = trace % cols;
-                pts.push(cellToWorld(grid, tc, tr));
-                trace = cameFrom[trace];
-            }
-            pts.reverse();
-            pts.push({ x: targetX, y: targetY });
-            return pts;
+            foundGoal = true;
+            bestIdx = cur;
+            break;
         }
-
-        open.splice(bestPos, 1);
-        closed[cur] = 1;
 
         const cr = Math.floor(cur / cols);
         const cc = cur % cols;
+        const curH = Math.hypot(goal.c - cc, goal.r - cr);
+        if (curH < bestH) {
+            bestH = curH;
+            bestIdx = cur;
+        }
 
-        for (const [dc, dr, stepCost] of dirs) {
+        for (let di = 0; di < DIRS.length; di++) {
+            const dir = DIRS[di];
+            const dc = dir[0];
+            const dr = dir[1];
             const nc = cc + dc;
             const nr = cr + dr;
             if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) continue;
             const nIdx = nr * cols + nc;
-            if (closed[nIdx] || !grid.walkable[nIdx]) continue;
+            if (state[nIdx] === 2 || !grid.walkable[nIdx]) continue;
 
             if (dc !== 0 && dr !== 0) {
                 if (!grid.walkable[cr * cols + nc] || !grid.walkable[nr * cols + cc]) continue;
             }
 
-            const tentativeG = gScore[cur] + stepCost + grid.wallPenalty[nIdx] * 0.05 + tankPenalty[nIdx];
+            const tentativeG = gScore[cur] + dir[2] +
+                grid.wallPenalty[nIdx] * 0.05 + tankPenalty[nIdx];
             if (tentativeG < gScore[nIdx]) {
                 cameFrom[nIdx] = cur;
                 gScore[nIdx] = tentativeG;
-                const h = Math.hypot(goal.c - nc, goal.r - nr);
-                fScore[nIdx] = tentativeG + h;
-                if (!open.includes(nIdx)) open.push(nIdx);
+                fScore[nIdx] = tentativeG + Math.hypot(goal.c - nc, goal.r - nr);
+                if (state[nIdx] === 0) state[nIdx] = 1;
+                heapInsertOrDecrease(sc, nIdx);
             }
         }
     }
 
-    return [{ x: targetX, y: targetY }];
+    const pts = [];
+    let trace = foundGoal ? goalIdx : bestIdx;
+    while (trace !== -1 && trace !== startIdx) {
+        const tr = Math.floor(trace / cols);
+        const tc = trace % cols;
+        pts.push(cellToWorld(grid, tc, tr));
+        trace = cameFrom[trace];
+    }
+    pts.reverse();
+
+    if (pts.length === 0) {
+        // Стартовая клетка уже ближайшая достижимая — возвращаем её центр,
+        // чтобы бот не толкался в стену по прямой к недостижимой цели.
+        pts.push(cellToWorld(grid, start.c, start.r));
+    }
+
+    const smoothed = smoothPath(pts, radius);
+    const last = smoothed[smoothed.length - 1];
+    if (Math.hypot(last.x - targetX, last.y - targetY) > 1 &&
+        !isPointBlockedForBot(targetX, targetY, radius, 14) &&
+        isSegmentClearForBot(last.x, last.y, targetX, targetY, radius, 16)) {
+        smoothed.push({ x: targetX, y: targetY });
+    }
+    return smoothed;
 }
 
 export function getUnjamHeading(b) {
