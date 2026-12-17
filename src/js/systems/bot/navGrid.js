@@ -9,6 +9,10 @@ import { toLocalProp, toWorldOffset, propBlocksPoint } from '../../physics.js';
 // центры попадали в препятствия и сетка распадалась на несвязанные части.
 const NAV_CELL = 36;
 const NAV_CLEARANCE = 4;
+// Мамонт (r≈35) не должен раздувать общую сетку: в узком кольце 100 px
+// это сдвигало единственную проходимую колонку за пределы клеток и все
+// боты обходили карту только слева. Для навигации берём разумный потолок.
+const NAV_MAX_GRID_RADIUS = 30;
 
 const NAV_GRID = {
     key: '',
@@ -165,6 +169,7 @@ export function ensureNavGrid(botRadius = 24) {
     for (const t of [...(G.bots || []), ...(G.allies || [])]) {
         if (t && typeof t.r === 'number' && t.r > gridRadius) gridRadius = t.r;
     }
+    if (gridRadius > NAV_MAX_GRID_RADIUS) gridRadius = NAV_MAX_GRID_RADIUS;
 
     const key = `${Math.round(G.map.w)}x${Math.round(G.map.h)}|p:${propsCount}|b:${boundaryLen}|r:${Math.ceil(gridRadius)}`;
     if (NAV_GRID.mapRef === G.map && NAV_GRID.key === key && NAV_GRID.walkable) {

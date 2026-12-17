@@ -204,9 +204,14 @@ export function findPriorityEnemyTarget(b, role = 'mid') {
     const hasLosFn = (x1, y1, x2, y2) => typeof hasMapLineOfSight === 'function'
         ? hasMapLineOfSight(x1, y1, x2, y2)
         : hasLOS(x1, y1, x2, y2);
+    const nowSec = now * 0.001;
+    const recentAttacker = (b._lastAttacker && nowSec - (b._lastAttackedAt || 0) <= 2.2)
+        ? b._lastAttacker
+        : null;
 
     const cur = b._lockedEnemy;
-    if (cur && cur.alive && !cur.dead && (cur.spawnTimer || 0) <= 0 && (b._lockTimer || 0) > 0) {
+    if (cur && cur.alive && !cur.dead && (cur.spawnTimer || 0) <= 0 && (b._lockTimer || 0) > 0 &&
+        (!recentAttacker || recentAttacker === cur)) {
         const curDist = Math.hypot(cur.x - b.x, cur.y - b.y);
         const curLos = hasLosFn(b.x, b.y, cur.x, cur.y);
         const maxRange = ((b.gun && b.gun.range) ? b.gun.range : 700) + (cur.r || 24);
@@ -228,21 +233,29 @@ export function findPriorityEnemyTarget(b, role = 'mid') {
         // бесконечно строить маршрут в тупик.
         if (!los && !isPointReachableForBot(b, e.x, e.y)) continue;
         const hpFactor = (e.hp || 100) / (e.maxHp || 100);
+        const isRecentAttacker = e === recentAttacker;
+        // Тот, кто только что попал, считается известной целью даже без
+        // прямой видимости и получает приоритет: иначе бот продолжает
+        // ехать в другую сторону, пока его расстреливают со спины/фланга.
+        const effectiveLos = los || isRecentAttacker;
 
         let score;
         if (role === 'long') {
             const ideal = profile ? profile.ideal : 600;
             const comfort = ideal * 1.7;
             const outOfComfortPenalty = dist > comfort ? (dist - comfort) * 1.1 : 0;
-            score = (los ? dist * 0.4 : dist * 1.9 + 420) + outOfComfortPenalty + hpFactor * 130;
+            score = (effectiveLos ? dist * 0.4 : dist * 1.9 + 420) + outOfComfortPenalty + hpFactor * 130;
         } else if (role === 'short') {
-            score = dist * (los ? 0.55 : 0.95) + hpFactor * 160;
+            score = dist * (effectiveLos ? 0.55 : 0.95) + hpFactor * 160;
         } else {
-            score = dist * (los ? 0.6 : 1.15) + hpFactor * 200;
+            score = dist * (effectiveLos ? 0.6 : 1.15) + hpFactor * 200;
         }
 
-        if (e === cur) {
+        if (e === cur && !isRecentAttacker) {
             score *= 0.78;
+        }
+        if (isRecentAttacker) {
+            score *= 0.55;
         }
 
         if (score < bestScore) {
