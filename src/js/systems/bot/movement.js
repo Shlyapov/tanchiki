@@ -3,9 +3,17 @@ import { clamp, angleDiff } from '../../utils.js';
 import { inWater, clampToMap, hasLOS } from '../../physics.js';
 import { hasMapLineOfSight, fire } from '../../combat.js';
 import { normAngle, stepTurretRotation } from '../../geometry.js';
-import { getUnjamHeading, findAStarPath } from './navGrid.js';
+import { getUnjamHeading, findAStarPath, isPointBlockedForBot } from './navGrid.js';
 import { getAllyPool, getBotRangeRole, ensureBotBaseAnchor, pickRoamGoal, findIsidaHealTarget, findPriorityEnemyTarget, choosePointOfInterest } from './targeting.js';
+import { getBotDanger } from '../combat/threat.js';
 import { G } from '../../state.js';
+
+function hasBotLOS(x1, y1, x2, y2) {
+    return typeof hasMapLineOfSight === 'function'
+        ? hasMapLineOfSight(x1, y1, x2, y2)
+        : hasLOS(x1, y1, x2, y2);
+}
+
 export function updateBot(b, dt) {
     if (!b.alive || b.dead) return;
     if (b.slowTimer > 0) b.slowTimer = Math.max(0, b.slowTimer - dt);
@@ -44,7 +52,11 @@ export function updateBot(b, dt) {
     const baseAnchor = ensureBotBaseAnchor(b);
 
     const hpRatio = b.hp / (b.maxHp || 100);
-    if (hpRatio <= 0.30) {
+    if (isIsida) {
+        // Изида не убегает с линии лечения из-за низкого HP:
+        // решение о бое/лечении принимается по оценке угрозы.
+        b._retreating = false;
+    } else if (hpRatio <= 0.30) {
         b._retreating = true;
     } else if (hpRatio >= 0.45) {
         b._retreating = false;
@@ -77,37 +89,20 @@ export function updateBot(b, dt) {
     let healTarget = null;
     let enemyTarget = null;
 
-    const hasLosFn = (x1, y1, x2, y2) => typeof hasMapLineOfSight === 'function'
-        ? hasMapLineOfSight(x1, y1, x2, y2)
-        : hasLOS(x1, y1, x2, y2);
+    const danger = getBotDanger(b, b._lockedEnemy);
+    const underDanger = danger.underDanger;
+    b._underDanger = underDanger;
 
     if (isIsida) {
-        const selfLowHp = (b.hp / (b.maxHp || 100)) < 0.5;
-        const gunRange = (b.gun && b.gun.range) ? b.gun.range : 180;
-
-        if (selfLowHp) {
+        if (underDanger) {
             enemyTarget = findPriorityEnemyTarget(b, role);
             if (!enemyTarget) {
                 healTarget = findIsidaHealTarget(b);
             }
         } else {
+            // Вне опасности Изида всегда в приоритете лечит союзников.
             healTarget = findIsidaHealTarget(b);
-
-            if (healTarget) {
-                const distToAlly = Math.hypot(healTarget.x - b.x, healTarget.y - b.y);
-                const allyInDirectHealZone = distToAlly <= (gunRange * 1.6 + (healTarget.r || 24))
-                    && hasLosFn(b.x, b.y, healTarget.x, healTarget.y);
-
-                if (!allyInDirectHealZone) {
-                    const oppEnemy = findPriorityEnemyTarget(b, role);
-                    if (oppEnemy) {
-                        const distToEnemy = Math.hypot(oppEnemy.x - b.x, oppEnemy.y - b.y);
-                        if (distToEnemy <= gunRange * 1.45 + (oppEnemy.r || 24)) {
-                            enemyTarget = oppEnemy;
-                        }
-                    }
-                }
-            } else {
+            if (!healTarget) {
                 enemyTarget = findPriorityEnemyTarget(b, role);
             }
         }
@@ -115,7 +110,12 @@ export function updateBot(b, dt) {
         enemyTarget = findPriorityEnemyTarget(b, role);
     }
 
-    if (enemyTarget && hasLosFn(b.x, b.y, enemyTarget.x, enemyTarget.y)) {
+    let enemyHasLine = false;
+    if (enemyTarget) {
+        enemyHasLine = hasBotLOS(b.x, b.y, enemyTarget.x, enemyTarget.y);
+    }
+
+    if (enemyTarget && enemyHasLine) {
         b._lastKnownEnemyPos = { x: enemyTarget.x, y: enemyTarget.y, timer: 3.0 };
     } else if (b._lastKnownEnemyPos) {
         b._lastKnownEnemyPos.timer -= dt;
@@ -123,6 +123,10 @@ export function updateBot(b, dt) {
             b._lastKnownEnemyPos = null;
         }
     }
+
+    const healHasLine = healTarget
+        ? hasBotLOS(b.x, b.y, healTarget.x, healTarget.y)
+        : false;
 
     choosePointOfInterest(b, enemyTarget || healTarget, role, baseAnchor);
 
@@ -148,18 +152,18 @@ export function updateBot(b, dt) {
 
     b._repathTimer = Math.max(0, b._repathTimer - dt);
     const targetMoved = b._lastGoalPos
-        ? Math.hypot(goalPos.x - b._lastGoalPos.x, goalPos.y - b._lastGoalPos.y) > 300
+        ? Math.hypot(goalPos.x - b._lastGoalPos.x, goalPos.y - b._lastGoalPos.y) > 240
         : true;
 
     if (!b._path || b._path.length === 0 || b._repathTimer <= 0 || targetMoved) {
         b._path = findAStarPath(b, goalPos.x, goalPos.y);
         b._lastGoalPos = { x: goalPos.x, y: goalPos.y };
-        b._repathTimer = 1.5;
+        b._repathTimer = 1.15;
     }
 
     while (b._path && b._path.length > 1) {
         const pt = b._path[0];
-        if (Math.hypot(pt.x - b.x, pt.y - b.y) < 85) {
+        if (Math.hypot(pt.x - b.x, pt.y - b.y) < 42) {
             b._path.shift();
         } else {
             break;
@@ -175,7 +179,7 @@ export function updateBot(b, dt) {
         const dy = healTarget.y - b.y;
         const dist = Math.hypot(dx, dy) || 1;
         const angToAlly = Math.atan2(dy, dx);
-        const hasLine = hasLosFn(b.x, b.y, healTarget.x, healTarget.y);
+        const hasLine = healHasLine;
         const maxHealRange = ((b.gun && b.gun.range) ? b.gun.range : 180) + (healTarget.r || 24);
         const cone = (b.gun && b.gun.beamCone) ? b.gun.beamCone * 1.15 : 0.48;
 
@@ -199,34 +203,12 @@ export function updateBot(b, dt) {
             mvx = wdx / wdist;
             mvy = wdy / wdist;
         }
-    } else if (isIsida && healTarget && enemyTarget && !b._retreating) {
-        const wp = (b._path && b._path[0]) || healTarget;
-        const wdx = wp.x - b.x;
-        const wdy = wp.y - b.y;
-        const wdist = Math.hypot(wdx, wdy) || 1;
-        mvx = wdx / wdist;
-        mvy = wdy / wdist;
-
-        const edx = enemyTarget.x - b.x;
-        const edy = enemyTarget.y - b.y;
-        const edist = Math.hypot(edx, edy) || 1;
-        const angToEnemy = Math.atan2(edy, edx);
-        const gunRange = (b.gun && b.gun.range) ? b.gun.range : 180;
-        const effectiveMaxRange = gunRange + (enemyTarget.r || 24);
-
-        b._poiX = enemyTarget.x;
-        b._poiY = enemyTarget.y;
-        b._poiHoldTimer = 1.0;
-
-        if (hasLosFn(b.x, b.y, enemyTarget.x, enemyTarget.y) && edist <= effectiveMaxRange && angleDiff(b.turretAngle, angToEnemy) <= 0.55) {
-            shouldFire = true;
-        }
     } else if (enemyTarget) {
         const dx = enemyTarget.x - b.x;
         const dy = enemyTarget.y - b.y;
         const dist = Math.hypot(dx, dy) || 1;
         const angToEnemy = Math.atan2(dy, dx);
-        const hasLine = hasLosFn(b.x, b.y, enemyTarget.x, enemyTarget.y);
+        const hasLine = enemyHasLine;
         const gunRange = (b.gun && b.gun.range) ? b.gun.range : 700;
         const effectiveMaxRange = gunRange + (enemyTarget.r || 24);
 
@@ -384,7 +366,7 @@ export function updateBot(b, dt) {
 
                 let sideX = -fwdY * turnSide;
                 let sideY = fwdX * turnSide;
-                if (!hasLosFn(b.x, b.y, b.x + sideX * 75, b.y + sideY * 75)) {
+                if (isPointBlockedForBot(b.x + sideX * 62, b.y + sideY * 62, b.r || 24, 8)) {
                     turnSide = -turnSide;
                     sideX = -fwdY * turnSide;
                     sideY = fwdX * turnSide;

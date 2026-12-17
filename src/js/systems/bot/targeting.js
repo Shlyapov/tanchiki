@@ -2,7 +2,7 @@
 import { G } from '../../state.js';
 import { isSameTeam, hasMapLineOfSight, needsHealing } from '../../combat.js';
 import { hasLOS } from '../../physics.js';
-import { ensureNavGrid, cellToWorld } from './navGrid.js';
+import { ensureNavGrid } from './navGrid.js';
 
 export function getAllyPool(b) {
     if (G.mode === 'dm') return [];
@@ -21,6 +21,15 @@ export function getEnemyPool(b) {
 }
 
 export function findIsidaHealTarget(b) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (typeof b._healScanAt === 'number' && now - b._healScanAt < 100) {
+        const cached = b._cachedHealTarget;
+        if (cached === null) return null;
+        if (cached && cached.alive && !cached.dead && (cached.spawnTimer || 0) <= 0 && needsHealing(cached)) {
+            return cached;
+        }
+    }
+
     const allies = getAllyPool(b);
     let bestAlly = null;
     let bestScore = Infinity;
@@ -42,6 +51,8 @@ export function findIsidaHealTarget(b) {
         }
     }
 
+    b._cachedHealTarget = bestAlly;
+    b._healScanAt = now;
     return bestAlly;
 }
 
@@ -84,6 +95,15 @@ export function ensureBotBaseAnchor(b) {
 }
 
 export function findPriorityEnemyTarget(b, role = 'mid') {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (typeof b._enemyScanAt === 'number' && now - b._enemyScanAt < 90) {
+        const cached = b._cachedEnemyTarget;
+        if (cached === null) return null;
+        if (cached && cached.alive && !cached.dead && (cached.spawnTimer || 0) <= 0) {
+            return cached;
+        }
+    }
+
     const enemies = getEnemyPool(b);
     const hasLosFn = (x1, y1, x2, y2) => typeof hasMapLineOfSight === 'function'
         ? hasMapLineOfSight(x1, y1, x2, y2)
@@ -95,6 +115,8 @@ export function findPriorityEnemyTarget(b, role = 'mid') {
         const curLos = hasLosFn(b.x, b.y, cur.x, cur.y);
         const maxRange = ((b.gun && b.gun.range) ? b.gun.range : 700) + (cur.r || 24);
         if (curLos && curDist <= maxRange * 1.15) {
+            b._cachedEnemyTarget = cur;
+            b._enemyScanAt = now;
             return cur;
         }
     }
@@ -137,6 +159,8 @@ export function findPriorityEnemyTarget(b, role = 'mid') {
         b._lockTimer = 0;
     }
 
+    b._cachedEnemyTarget = bestEnemy;
+    b._enemyScanAt = now;
     return bestEnemy;
 }
 
@@ -144,40 +168,32 @@ export function pickRoamGoal(b, role = 'mid') {
     const grid = ensureNavGrid(b.r || 24);
     if (!grid) return { x: (G.map?.w || 2000) * 0.5, y: (G.map?.h || 1500) * 0.5 };
 
-    if (role === 'long') {
-        const anchor = ensureBotBaseAnchor(b);
-        const basePts = [];
-        for (let r = 0; r < grid.rows; r++) {
-            for (let c = 0; c < grid.cols; c++) {
-                if (!grid.walkable[r * grid.cols + c]) continue;
-                const pt = cellToWorld(grid, c, r);
-                const dBase = Math.hypot(pt.x - anchor.x, pt.y - anchor.y);
-                const dSelf = Math.hypot(pt.x - b.x, pt.y - b.y);
-                if (dBase <= 360 && dSelf >= 90) {
-                    basePts.push(pt);
-                }
-            }
-        }
-        if (basePts.length > 0) {
-            return basePts[Math.floor(Math.random() * basePts.length)];
-        }
-        return anchor;
-    }
-
+    const anchor = role === 'long' ? ensureBotBaseAnchor(b) : null;
     const minDist = role === 'short' ? 450 : 350;
-    const walkablePts = [];
+    let chosen = null;
+    let count = 0;
+
     for (let r = 0; r < grid.rows; r++) {
         for (let c = 0; c < grid.cols; c++) {
             if (!grid.walkable[r * grid.cols + c]) continue;
-            const pt = cellToWorld(grid, c, r);
-            if (Math.hypot(pt.x - b.x, pt.y - b.y) > minDist) {
-                walkablePts.push(pt);
+            const wx = (c + 0.5) * grid.cell;
+            const wy = (r + 0.5) * grid.cell;
+            if (role === 'long') {
+                const dBase = Math.hypot(wx - anchor.x, wy - anchor.y);
+                if (dBase > 360) continue;
+                if (Math.hypot(wx - b.x, wy - b.y) < 90) continue;
+            } else if (Math.hypot(wx - b.x, wy - b.y) <= minDist) {
+                continue;
+            }
+            count++;
+            if (Math.random() < 1 / count) {
+                chosen = { x: wx, y: wy };
             }
         }
     }
-    if (walkablePts.length > 0) {
-        return walkablePts[Math.floor(Math.random() * walkablePts.length)];
-    }
+
+    if (chosen) return chosen;
+    if (role === 'long') return anchor;
     return { x: G.map.w * 0.5, y: G.map.h * 0.5 };
 }
 
