@@ -25,6 +25,9 @@ export function updateBot(b, dt) {
     if (typeof b.vy !== 'number') b.vy = 0;
     if (typeof b._repathTimer !== 'number') b._repathTimer = 0;
     if (typeof b._unjamTimer !== 'number') b._unjamTimer = 0;
+    if (typeof b._retreatTimer !== 'number') b._retreatTimer = 0;
+    if (typeof b._retreatCooldown !== 'number') b._retreatCooldown = 0;
+    if (b._retreatCooldown > 0) b._retreatCooldown = Math.max(0, b._retreatCooldown - dt);
 
     if (b.strafeTimer > 0) {
         b.strafeTimer -= dt;
@@ -68,17 +71,26 @@ export function updateBot(b, dt) {
     }
 
     const hpRatio = b.hp / (b.maxHp || 100);
+    const healedEnough = hpRatio >= Math.min(0.95, profile.retreatThreshold + 0.15);
     if (isIsida) {
         // Изида не убегает с линии лечения из-за низкого HP:
         // решение о бое/лечении принимается по оценке угрозы.
         b._retreating = false;
+        b._retreatTimer = 0;
     } else if (profile.retreatThreshold <= 0) {
         // Тяжёлый корпус с ближним орудием (джаггернаут) не отступает.
         b._retreating = false;
-    } else if (hpRatio <= profile.retreatThreshold) {
+        b._retreatTimer = 0;
+    } else if (b._retreating) {
+        b._retreatTimer += dt;
+        if (healedEnough) {
+            b._retreating = false;
+            b._retreatTimer = 0;
+            b._retreatCooldown = 0;
+        }
+    } else if (hpRatio <= profile.retreatThreshold && b._retreatCooldown <= 0) {
         b._retreating = true;
-    } else if (hpRatio >= Math.min(0.95, profile.retreatThreshold + 0.15)) {
-        b._retreating = false;
+        b._retreatTimer = 0;
     }
 
     if (b._pushingTankTimer > 0) {
@@ -155,6 +167,15 @@ export function updateBot(b, dt) {
         if (friendlyIsida) {
             retreatAnchor = friendlyIsida;
         }
+        const anchorDist = Math.hypot(retreatAnchor.x - b.x, retreatAnchor.y - b.y);
+        // Не даём раненому боту навсегда застрять на базе, если его никто
+        // не лечит: дошёл до базы без медика или слишком долго отступал —
+        // возвращается в бой после короткой паузы.
+        if ((!friendlyIsida && anchorDist < 140) || b._retreatTimer > 5.0) {
+            b._retreating = false;
+            b._retreatTimer = 0;
+            b._retreatCooldown = 5.0;
+        }
     }
 
     let goalObj = null;
@@ -182,9 +203,50 @@ export function updateBot(b, dt) {
         : true;
     const targetChanged = b._lastGoalRef !== goalObj;
 
-    if (!b._path || b._path.length === 0 || b._repathTimer <= 0 || targetMoved || targetChanged) {
-        b._path = findAStarPath(b, goalPos.x, goalPos.y);
-        b._lastGoalPos = { x: goalPos.x, y: goalPos.y };
+    if (!b._path || b._path.length === 0 || b._path.unreachable || b._repathTimer <= 0 || targetMoved || targetChanged) {
+        let path = findAStarPath(b, goalPos.x, goalPos.y);
+        if (path.unreachable) {
+            // Цель в отрезанной области/за непроходимым препятствием:
+            // сбрасываем её и выбираем достижимую точку в своей компоненте,
+            // иначе бот вечно топчется у последней клетки маршрута.
+            const unreachableGoal = goalObj;
+            if (unreachableGoal === enemyTarget) {
+                enemyTarget = null;
+                if (b._lockedEnemy === unreachableGoal) {
+                    b._lockedEnemy = null;
+                    b._lockTimer = 0;
+                }
+                b._cachedEnemyTarget = null;
+                b._enemyScanAt = 0;
+            }
+            if (unreachableGoal === b._lastKnownEnemyPos) {
+                b._lastKnownEnemyPos = null;
+            }
+            if (unreachableGoal === healTarget) {
+                healTarget = null;
+                b._cachedHealTarget = null;
+                b._healScanAt = 0;
+            }
+            if (b._retreating) {
+                b._retreating = false;
+                b._retreatTimer = 0;
+                b._retreatCooldown = 5.0;
+                retreatAnchor = baseAnchor;
+            }
+
+            const fallbackGoal = pickRoamGoal(b, role);
+            b._roamGoal = fallbackGoal;
+            const fallbackPath = findAStarPath(b, fallbackGoal.x, fallbackGoal.y);
+            if (fallbackPath.unreachable) {
+                path = [{ x: b.x, y: b.y }];
+                path.reached = true;
+            } else {
+                path = fallbackPath;
+            }
+            goalObj = fallbackGoal;
+        }
+        b._path = path;
+        b._lastGoalPos = { x: goalObj.x, y: goalObj.y };
         b._lastGoalRef = goalObj;
         b._repathTimer = profile.repathInterval;
     }
@@ -336,7 +398,7 @@ export function updateBot(b, dt) {
         if (isPointBlockedForBot(
             b.x + Math.cos(ang0) * probeDist,
             b.y + Math.sin(ang0) * probeDist,
-            b.r || 24, 8
+            b.r || 24, 2
         )) {
             const side = b._orbitSign || 1;
             const offsets = [0.55, -0.55, 1.0, -1.0, 1.5, -1.5];
@@ -345,7 +407,7 @@ export function updateBot(b, dt) {
                 if (!isPointBlockedForBot(
                     b.x + Math.cos(ang) * probeDist,
                     b.y + Math.sin(ang) * probeDist,
-                    b.r || 24, 8
+                    b.r || 24, 2
                 )) {
                     mvx = Math.cos(ang) * moveMag;
                     mvy = Math.sin(ang) * moveMag;
@@ -391,11 +453,11 @@ export function updateBot(b, dt) {
             let sideSign = cross >= 0 ? 1 : -1; // уходим вправо от танка слева
             let sideX = dirY * sideSign;
             let sideY = -dirX * sideSign;
-            if (isPointBlockedForBot(b.x + sideX * (sumR + 30), b.y + sideY * (sumR + 30), b.r || 24, 8)) {
+            if (isPointBlockedForBot(b.x + sideX * (sumR + 30), b.y + sideY * (sumR + 30), b.r || 24, 4)) {
                 sideSign = -sideSign;
                 sideX = dirY * sideSign;
                 sideY = -dirX * sideSign;
-                if (isPointBlockedForBot(b.x + sideX * (sumR + 30), b.y + sideY * (sumR + 30), b.r || 24, 8)) {
+                if (isPointBlockedForBot(b.x + sideX * (sumR + 30), b.y + sideY * (sumR + 30), b.r || 24, 4)) {
                     continue;
                 }
             }

@@ -3,7 +3,7 @@ import { G } from '../../state.js';
 import { clamp } from '../../utils.js';
 import { isSameTeam, hasMapLineOfSight, needsHealing } from '../../combat.js';
 import { hasLOS } from '../../physics.js';
-import { ensureNavGrid } from './navGrid.js';
+import { ensureNavGrid, getNavComponentAt, isPointReachableForBot } from './navGrid.js';
 import { getBotProfile, getGunStyle, getGunIdeal } from './profile.js';
 
 export function getAllyPool(b) {
@@ -44,6 +44,7 @@ export function findIsidaHealTarget(b) {
         const los = typeof hasMapLineOfSight === 'function'
             ? hasMapLineOfSight(b.x, b.y, a.x, a.y)
             : hasLOS(b.x, b.y, a.x, a.y);
+        if (!los && !isPointReachableForBot(b, a.x, a.y)) continue;
         const hpRatio = a.hp / maxHp;
 
         const score = dist * (los ? 0.6 : 1.1) + hpRatio * 150;
@@ -223,6 +224,9 @@ export function findPriorityEnemyTarget(b, role = 'mid') {
         if (!e || !e.alive || e.dead || e.spawnTimer > 0) continue;
         const dist = Math.hypot(e.x - b.x, e.y - b.y);
         const los = hasLosFn(b.x, b.y, e.x, e.y);
+        // Враг в отрезанной части карты недостижим: не заставляем бота
+        // бесконечно строить маршрут в тупик.
+        if (!los && !isPointReachableForBot(b, e.x, e.y)) continue;
         const hpFactor = (e.hp || 100) / (e.maxHp || 100);
 
         let score;
@@ -265,6 +269,8 @@ export function pickRoamGoal(b, role = 'mid') {
     const map = G.map || { w: 2200, h: 1700 };
     if (!grid) return { x: map.w * 0.5, y: map.h * 0.5 };
 
+    const botComp = getNavComponentAt(grid, b.x, b.y);
+    const isWalkableHere = (idx) => !!grid.walkable[idx] && (!grid.comp || !botComp || grid.comp[idx] === botComp);
     const profile = getBotProfile(b);
     const hullClass = profile ? profile.hullClass : 'medium';
     const minFromCurrent = hullClass === 'heavy' ? 110 : 150;
@@ -274,12 +280,20 @@ export function pickRoamGoal(b, role = 'mid') {
         const centerY = map.h * 0.5;
         let chosen = null;
         let count = 0;
+        let fallback = null;
+        let fallbackCount = 0;
         for (let r = 0; r < grid.rows; r++) {
             for (let c = 0; c < grid.cols; c++) {
-                if (!grid.walkable[r * grid.cols + c]) continue;
+                const idx = r * grid.cols + c;
+                if (!isWalkableHere(idx)) continue;
                 const wx = (c + 0.5) * grid.cell;
                 const wy = (r + 0.5) * grid.cell;
-                if (Math.hypot(wx - b.x, wy - b.y) < 320) continue;
+                const dSelf = Math.hypot(wx - b.x, wy - b.y);
+                if (dSelf >= 50) {
+                    fallbackCount++;
+                    if (Math.random() < 1 / fallbackCount) fallback = { x: wx, y: wy };
+                }
+                if (dSelf < 320) continue;
                 // В DM стягиваем ботов к центру/активным зонам, а не к своему спавну.
                 const dCenter = Math.hypot(wx - centerX, wy - centerY);
                 const maxR = Math.min(map.w, map.h) * 0.5;
@@ -288,7 +302,9 @@ export function pickRoamGoal(b, role = 'mid') {
                 if (Math.random() < 1 / count) chosen = { x: wx, y: wy };
             }
         }
-        return chosen || { x: centerX, y: centerY };
+        if (chosen) return chosen;
+        if (fallback) return fallback;
+        return { x: centerX, y: centerY };
     }
 
     const baseAnchor = ensureBotBaseAnchor(b);
@@ -301,13 +317,21 @@ export function pickRoamGoal(b, role = 'mid') {
     let count = 0;
     let fallback = null;
     let fallbackCount = 0;
+    let anyFallback = null;
+    let anyFallbackCount = 0;
 
     for (let r = 0; r < grid.rows; r++) {
         for (let c = 0; c < grid.cols; c++) {
-            if (!grid.walkable[r * grid.cols + c]) continue;
+            const idx = r * grid.cols + c;
+            if (!isWalkableHere(idx)) continue;
             const wx = (c + 0.5) * grid.cell;
             const wy = (r + 0.5) * grid.cell;
-            if (Math.hypot(wx - b.x, wy - b.y) < minFromCurrent) continue;
+            const dSelf = Math.hypot(wx - b.x, wy - b.y);
+            if (dSelf >= 50) {
+                anyFallbackCount++;
+                if (Math.random() < 1 / anyFallbackCount) anyFallback = { x: wx, y: wy };
+            }
+            if (dSelf < minFromCurrent) continue;
             const dBase = Math.hypot(wx - baseAnchor.x, wy - baseAnchor.y);
             if (dBase <= minFromBase) continue;
 
@@ -323,6 +347,7 @@ export function pickRoamGoal(b, role = 'mid') {
 
     if (chosen) return chosen;
     if (fallback) return fallback;
+    if (anyFallback) return anyFallback;
     return objective;
 }
 

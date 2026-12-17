@@ -5,7 +5,10 @@ import { normAngle } from '../../geometry.js';
 import { pointInPolygon } from '../../xml-parser.js';
 import { toLocalProp, toWorldOffset, propBlocksPoint } from '../../physics.js';
 
-const NAV_CELL = 84;
+// Мелкая сетка нужна для узких коридоров/карт вроде Ring: на 84 px клетки
+// центры попадали в препятствия и сетка распадалась на несвязанные части.
+const NAV_CELL = 36;
+const NAV_CLEARANCE = 4;
 
 const NAV_GRID = {
     key: '',
@@ -15,7 +18,9 @@ const NAV_GRID = {
     rows: 0,
     walkable: null,
     wallPenalty: null,
-    nearestWalkable: null
+    nearestWalkable: null,
+    comp: null,
+    compCount: 0
 };
 
 const SCRATCH = {
@@ -178,7 +183,7 @@ export function ensureNavGrid(botRadius = 24) {
             const wx = (c + 0.5) * cell;
             const wy = (r + 0.5) * cell;
             const idx = r * cols + c;
-            if (!isPointBlockedForBot(wx, wy, gridRadius, 20)) {
+            if (!isPointBlockedForBot(wx, wy, gridRadius, NAV_CLEARANCE)) {
                 walkable[idx] = 1;
                 const clear = getMinWallClearance(wx, wy);
                 wallPenalty[idx] = clear < 105 ? (105 - clear) * 3.0 : 0;
@@ -194,7 +199,78 @@ export function ensureNavGrid(botRadius = 24) {
     NAV_GRID.walkable = walkable;
     NAV_GRID.wallPenalty = wallPenalty;
     NAV_GRID.nearestWalkable = buildNearestWalkable(walkable, cols, rows);
+
+    // Метки связности: по ним боты не выбирают цели и точки маршрута
+    // в изолированных областях карты (иначе A* возвращал путь в стартовую
+    // клетку и бот вечно топтался на месте).
+    const comp = new Int32Array(total);
+    const queue = new Int32Array(total);
+    let compCount = 0;
+    for (let i = 0; i < total; i++) {
+        if (!walkable[i] || comp[i]) continue;
+        compCount++;
+        let head = 0;
+        let tail = 0;
+        queue[tail++] = i;
+        comp[i] = compCount;
+        while (head < tail) {
+            const cur = queue[head++];
+            const cr = Math.floor(cur / cols);
+            const cc = cur % cols;
+            if (cc + 1 < cols) {
+                const ni = cur + 1;
+                if (walkable[ni] && !comp[ni]) {
+                    comp[ni] = compCount;
+                    queue[tail++] = ni;
+                }
+            }
+            if (cc > 0) {
+                const ni = cur - 1;
+                if (walkable[ni] && !comp[ni]) {
+                    comp[ni] = compCount;
+                    queue[tail++] = ni;
+                }
+            }
+            if (cr + 1 < rows) {
+                const ni = cur + cols;
+                if (walkable[ni] && !comp[ni]) {
+                    comp[ni] = compCount;
+                    queue[tail++] = ni;
+                }
+            }
+            if (cr > 0) {
+                const ni = cur - cols;
+                if (walkable[ni] && !comp[ni]) {
+                    comp[ni] = compCount;
+                    queue[tail++] = ni;
+                }
+            }
+        }
+    }
+    NAV_GRID.comp = comp;
+    NAV_GRID.compCount = compCount;
     return NAV_GRID;
+}
+
+export function getNavComponentAt(grid, x, y) {
+    if (!grid || !grid.comp) return 0;
+    const cell = grid.cell;
+    const c = clamp(Math.floor(x / cell), 0, grid.cols - 1);
+    const r = clamp(Math.floor(y / cell), 0, grid.rows - 1);
+    let idx = r * grid.cols + c;
+    if (!grid.walkable[idx]) {
+        idx = grid.nearestWalkable ? grid.nearestWalkable[idx] : -1;
+    }
+    return idx >= 0 ? grid.comp[idx] : 0;
+}
+
+export function isPointReachableForBot(b, x, y) {
+    const grid = ensureNavGrid(b.r || 24);
+    if (!grid || !grid.comp) return true;
+    const a = getNavComponentAt(grid, b.x, b.y);
+    const c = getNavComponentAt(grid, x, y);
+    if (!a || !c) return true;
+    return a === c;
 }
 
 function worldToCell(grid, x, y) {
@@ -283,7 +359,7 @@ function findVisibleWalkableCell(grid, x, y) {
     return findNearestWalkableCell(grid, raw.c, raw.r);
 }
 
-export function isSegmentClearForBot(x1, y1, x2, y2, r, margin = 16) {
+export function isSegmentClearForBot(x1, y1, x2, y2, r, margin = 4) {
     const dx = x2 - x1;
     const dy = y2 - y1;
     const dist = Math.hypot(dx, dy);
@@ -309,7 +385,7 @@ function smoothPath(points, r) {
             if (isSegmentClearForBot(
                 points[anchor].x, points[anchor].y,
                 points[j].x, points[j].y,
-                r, 16
+                r, 4
             )) {
                 next = j;
                 break;
@@ -391,22 +467,41 @@ function heapPop(sc) {
 
 export function findAStarPath(b, targetX, targetY) {
     const grid = ensureNavGrid(b.r || 24);
-    if (!grid) return [{ x: targetX, y: targetY }];
+    if (!grid) {
+        const direct = [{ x: targetX, y: targetY }];
+        direct.reached = true;
+        return direct;
+    }
     const radius = b.r || 24;
 
     // Если до цели можно доехать по прямой — не строим маршрут по сетке.
-    if (!isPointBlockedForBot(targetX, targetY, radius, 14) &&
-        isSegmentClearForBot(b.x, b.y, targetX, targetY, radius, 16)) {
-        return [{ x: targetX, y: targetY }];
+    if (!isPointBlockedForBot(targetX, targetY, radius, 4) &&
+        isSegmentClearForBot(b.x, b.y, targetX, targetY, radius, 4)) {
+        const direct = [{ x: targetX, y: targetY }];
+        direct.reached = true;
+        return direct;
     }
 
     const start = findVisibleWalkableCell(grid, b.x, b.y);
     const goal = findVisibleWalkableCell(grid, targetX, targetY);
-    if (!start || !goal) return [];
+    if (!start || !goal) {
+        const empty = [];
+        empty.reached = false;
+        empty.unreachable = true;
+        return empty;
+    }
 
     const cols = grid.cols;
     const rows = grid.rows;
     const size = cols * rows;
+    const startIdx0 = start.r * cols + start.c;
+    const goalIdx0 = goal.r * cols + goal.c;
+    if (grid.comp && grid.comp[startIdx0] !== grid.comp[goalIdx0]) {
+        const empty = [];
+        empty.reached = false;
+        empty.unreachable = true;
+        return empty;
+    }
     const sc = ensureScratch(size);
     const { gScore, fScore, cameFrom, state, heap, heapPos, tankPenalty } = sc;
 
@@ -536,10 +631,12 @@ export function findAStarPath(b, targetX, targetY) {
     const smoothed = smoothPath(pts, radius);
     const last = smoothed[smoothed.length - 1];
     if (Math.hypot(last.x - targetX, last.y - targetY) > 1 &&
-        !isPointBlockedForBot(targetX, targetY, radius, 14) &&
-        isSegmentClearForBot(last.x, last.y, targetX, targetY, radius, 16)) {
+        !isPointBlockedForBot(targetX, targetY, radius, 4) &&
+        isSegmentClearForBot(last.x, last.y, targetX, targetY, radius, 4)) {
         smoothed.push({ x: targetX, y: targetY });
     }
+    smoothed.reached = foundGoal;
+    smoothed.unreachable = !foundGoal;
     return smoothed;
 }
 
@@ -598,7 +695,7 @@ export function getUnjamHeading(b) {
     for (const ang of fan) {
         const tx = b.x + Math.cos(ang) * 90;
         const ty = b.y + Math.sin(ang) * 90;
-        if (!isPointBlockedForBot(tx, ty, b.r, 12)) {
+        if (!isPointBlockedForBot(tx, ty, b.r, 4)) {
             return ang;
         }
     }
