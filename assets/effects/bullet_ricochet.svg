@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -10 32 20" width="32" height="20">
+  <defs>
+    <radialGradient id="ricochetGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#fff8d6" stop-opacity="1"/>
+      <stop offset="0.45" stop-color="currentColor" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="0" cy="0" rx="15" ry="9" fill="url(#ricochetGlow)"/>
+  <path d="M-13 0 L-2 -6 L14 0 L-2 6 Z" fill="currentColor" stroke="#fff0b0" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M2 -2 L10 0 L2 2 Z" fill="#ffffff" opacity="0.8"/>
+</svg>
