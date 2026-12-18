@@ -568,8 +568,18 @@ export function updateBot(b, dt) {
     if (typeof b.hullTurnVel !== 'number') b.hullTurnVel = 0;
     if (typeof b._botDriveSpeed !== 'number') b._botDriveSpeed = 0;
 
+    // --- Motion factor для бота: скорость + текущее ускорение ---
+    const curSpeed = Math.hypot(b.vx || 0, b.vy || 0);
+    const prevSpeed = (typeof b._prevBotSpeed === 'number') ? b._prevBotSpeed : curSpeed;
+    const accelMag = dt > 1e-6 ? Math.abs(curSpeed - prevSpeed) / dt : 0;
+    b._prevBotSpeed = curSpeed;
+
+    const speedRatio = clamp(curSpeed / Math.max(1, maxSpeed), 0, 1);
+    const accelRatio = clamp(accelMag / Math.max(1, maxSpeed * 1.6), 0, 1);
+    const motionFactor = clamp(Math.max(speedRatio, accelRatio), 0, 1);
+
     const hullTurnMult = (inWaterNow ? 0.7 : 1) * (b.slowTimer > 0 ? 0.5 : 1);
-    const effectiveTurnRate = turnRate * hullTurnMult;
+    const effectiveTurnRate = turnRate * hullTurnMult * (1 + motionFactor * 0.12);
     const hasMove = b._unjamTimer > 0 || moveMag > 0.08;
     b._wantedMove = hasMove;
 
@@ -583,11 +593,13 @@ export function updateBot(b, dt) {
         const hullTargetAng = reverseDrive ? normAngle(desiredMoveAng + Math.PI) : desiredMoveAng;
         const hullDelta = normAngle(hullTargetAng - b.angle);
         const desiredTurnVel = clamp(hullDelta * 4.5, -effectiveTurnRate, effectiveTurnRate);
-        const turnAccel = Math.max(3.5, effectiveTurnRate * 5.0);
-        b.hullTurnVel += clamp(desiredTurnVel - b.hullTurnVel, -turnAccel * dt, turnAccel * dt);
+        const turnAccel = Math.max(3.5, effectiveTurnRate * 5.0) * (1 + motionFactor * 0.25);
+        b.hullTurnVel += clamp(desiredTurnVel - b.hullTurnVel, -turnAccel * (dt/1.5), turnAccel * (dt/1.5));
     } else {
-        const turnDecel = Math.max(5.0, effectiveTurnRate * 7.5);
-        b.hullTurnVel += clamp(-b.hullTurnVel, -turnDecel * dt, turnDecel * dt);
+        // На скорости меньше «сцепление» — корпус дольше докручивается по инерции
+        const damping = 12.5 - motionFactor * 4.0;
+        b.hullTurnVel *= Math.exp(-damping * (dt/2));
+        if (Math.abs(b.hullTurnVel) < 0.01) b.hullTurnVel = 0;
     }
     b.angle = normAngle(b.angle + b.hullTurnVel * dt);
 
@@ -625,7 +637,9 @@ export function updateBot(b, dt) {
 
         const targetVx = Math.cos(b.angle) * b._botDriveSpeed;
         const targetVy = Math.sin(b.angle) * b._botDriveSpeed;
-        const blend = (b._pushedCoastTimer || 0) > 0 ? (1 - Math.exp(-3.0 * dt)) : (1 - Math.exp(-8.0 * dt));
+        const blendBase = (b._pushedCoastTimer || 0) > 0 ? (1 - Math.exp(-3.0 * dt)) : (1 - Math.exp(-8.0 * dt));
+        // На скорости бот хуже «держит» целевой вектор — больше инерции/скольжения
+        const blend = blendBase * (1 - motionFactor * 0.25);
         b.vx += (targetVx - b.vx) * blend;
         b.vy += (targetVy - b.vy) * blend;
     }

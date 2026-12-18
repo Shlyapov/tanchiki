@@ -4,7 +4,7 @@ import { G, isFreeForAll } from '../../state.js';
 import { isSameTeam, canSplashDamageTank } from './team.js';
 import { stopTankStreamLoops } from './streams.js';
 import { playWorldSound } from './sounds.js';
-import { explode, spawnHealPlus } from './particles.js';
+import { explode, spawnHealPlus, spawnSolidCircle } from './particles.js';
 
 // Есть ли на танке активный эффект горения/заморозки.
 export function hasStatusEffects(t) {
@@ -33,6 +33,7 @@ export function healTank(t, amount, fromVampirism = false) {
                 spawnHealPlus(t);
             } else {
                 G.particles.push({
+                    kind: 'dot',
                     x: t.x + (Math.random() - 0.5) * t.r,
                     y: t.y + (Math.random() - 0.5) * t.r,
                     vx: (Math.random() - 0.5) * 30,
@@ -71,8 +72,10 @@ export function damageTank(t, amount, attacker = null, allowSelf = false) {
         t._isidaLockedKind = null;
         t._isidaIdleOrb = null;
 
-        explode(t.x, t.y, '#ff9a3c', 34, 320);
-        explode(t.x, t.y, '#ffe08a', 16, 180);
+        spawnSolidCircle(t.x, t.y, '#000000', 10, 50, 1.0);
+        spawnSolidCircle(t.x, t.y, '#000000', 20, 75, 1.5);
+        explode(t.x, t.y, '#ff9a3c', 16, 320, false);
+        //explode(t.x, t.y, '#ffe08a', 32, 180, false);
         G.shake = 16;
 
         // ЛИЧНАЯ СТАТИСТИКА (Всегда считаем)
@@ -107,7 +110,7 @@ export function damageProp(p, amount) {
     if (!p.maxHp) return;
     p.hp -= amount;
     if (p.hp <= 0) {
-        explode(p.x, p.y, '#c99a52', 18, 220);
+        explode(p.x, p.y, '#c99a52', 18, 220, false);
         G.map.props.splice(G.map.props.indexOf(p), 1);
     }
 }
@@ -126,7 +129,7 @@ export function splashDamage(x, y, radius, damage, team, owner = null, exclude =
         const falloff = Math.max(0.01, 1 - distToHull / Math.max(1, radius));
         damageTank(t, damage * falloff, (owner && t === owner) ? null : owner);
     }
-    explode(x, y, '#ffb03a', 14, 200);
+    explode(x, y, '#ffb03a', 14, 200, true);
 }
 
 export function updateTankStatuses(dt) {

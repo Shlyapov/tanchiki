@@ -13,7 +13,7 @@ export const HULLS = {
         w: 32,
         h: 27,
         turretOffsetX: -4,
-        speed: 146,
+        speed: 126,
         hp: 105,
         turretR: 8.5,
         turnRate: 2.75,
@@ -26,10 +26,10 @@ export const HULLS = {
         w: 44,
         h: 31,
         turretOffsetX: -2,
-        speed: 130,
+        speed: 110,
         hp: 130,
         turretR: 10.5,
-        turnRate: 2.5,
+        turnRate: 2.0,
         weight: 1.8,
         pal: { body: '#888888'}
     },
@@ -39,7 +39,7 @@ export const HULLS = {
         w: 48,
         h: 33,
         turretOffsetX: 0,
-        speed: 102,
+        speed: 82,
         hp: 180,
         turretR: 11.5,
         turnRate: 2.0,
@@ -52,7 +52,7 @@ export const HULLS = {
         w: 54,
         h: 36,
         turretOffsetX: -2,
-        speed: 88,
+        speed: 68,
         hp: 225,
         turretR: 12.5,
         turnRate: 1.85,
@@ -65,7 +65,7 @@ export const HULLS = {
         w: 78,
         h: 46,
         turretOffsetX: 11,
-        speed: 64,
+        speed: 44,
         hp: 350,
         turretR: 15.5,
         turnRate: 0.95,
@@ -83,8 +83,9 @@ export const GUNS = {
     },
     twins: { 
         name:'Твинс', desc:'Двуствольный плазменный пулемет. Засыпает врагов бесконечным градом снарядов без перезарядки.',
-        reload:0.25, damage:8, speed:650, spread:0.15, range:700, 
-        barrel:{len:24, w:10}, shellR:10, color:'#2ce2fa', ideal:275, 
+        reload:0.25, damage:8, speed:650, spread:0.025, range:700, 
+        barrel:{len:24, w:10}, muzzles: [{ y: -7 }, { y:  7 },], alternateMuzzles: true,
+        pellets: 1, shellR:10, color:'#2ce2fa', ideal:275, 
         recoil:0.1, w: 67, h: 36, turnRate: 5.5, turretTurnUpRate: 4.25,
     },
     ricochet: { 
@@ -103,22 +104,22 @@ export const GUNS = {
     firebird: { 
         name:'Огнемет', desc:'Выпускает струю горящей смеси, поджигая противников в ближнем бою и нанося урон даже после атаки.',
         reload:0.045, damage:0.18, speed:360, spread:0.42, range:190, 
-        barrel:{len:20, w:10}, shellR:6, ideal:120, 
+        barrel:{len:20, w:10}, shellR:6, color:'#ff7a1a', ideal:120,
         isFlame:true, recoil:0, w: 50, h: 24, turnRate: 7.0 , turretTurnUpRate: 5.25,
         ammoMax: 100, ammoDrain: 20, ammoRegen: 25, ammoResume: 5, ammoStopOnEmpty: true
     },
     freeze: { 
         name:'Фриз', desc:'Охлаждает и замораживает вражеские танки на близкой дистанции, резко снижая их скорость и поворот башни.',
         reload:0.045, damage:0.32, speed:400, spread:0.37, range:230, 
-        barrel:{len:20, w:10}, shellR:6, ideal:120, 
+        barrel:{len:20, w:10}, shellR:6, color:'#7fd4ff', ideal:120,
         isFreeze:true, recoil:0, w: 50, h: 24, turnRate: 6.5 , turretTurnUpRate: 4.75,
         ammoMax: 100, ammoDrain: 20, ammoRegen: 20, ammoStopOnEmpty: true
     },
     railgun: { 
         name:'Рельса', desc:'Дальнобойная пушка с мощным пробивным лучом. Прошивает несколько танков насквозь после короткой зарядки.',
         reload:3.25, damage:80, speed:9999, spread:0, range:9999, 
-        barrel:{len:43, w:7}, shellR:2, color:'#88fd9b', ideal:600, 
-        isHitscan:true, recoil:12, w:75, h: 28, turnRate: 2.5 , turretTurnUpRate: 1.75, chargeTime: 1.0 
+        barrel:{len:43, w:7}, shellR:2, color:'#b85fec', ideal:600, 
+        isHitscan:true, recoil:15, w:75, h: 28, turnRate: 2.5 , turretTurnUpRate: 1.75, chargeTime: 1.0 
     },
     hammer: { 
         name:'Молоток', desc:'Тяжелый танковый дробовик. Выстреливает плотным залпом дроби, разрывающим врагов в упор.',

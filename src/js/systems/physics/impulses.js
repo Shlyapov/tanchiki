@@ -69,7 +69,7 @@ export function applyGunRecoil(t, turretAngle, force, torqueScale = 0.75) {
     const invMass = 1 / (effectiveMass * 1.6);
 
     // Вдоль гусениц — откат по инерции, поперёк — сцепление гусениц гасит боковой снос
-    const lateralResist = 0.3;
+    const lateralResist = 0.89;
     const dvFwd = recX * fwdX + recY * fwdY;
     const dvSide = recX * rightX + recY * rightY;
 

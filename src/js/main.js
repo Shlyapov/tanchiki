@@ -5,10 +5,11 @@ import { G, startGame } from './game.js';
 import { soundManager } from './audio/soundManager.js';
 
 import { loadAllAssets } from './render/assets.js';
+import { loadEffectAssets } from './render/effects.js';
 
 // Ждем загрузки картинок, и только потом строим меню и запускаем игру
 // (превью в гараже рисуются из SVG, поэтому меню строится после загрузки ассетов)
-loadAllAssets().then(() => {
+Promise.all([loadAllAssets(), loadEffectAssets()]).then(() => {
     buildMenu();
 });
 

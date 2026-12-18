@@ -7,7 +7,7 @@ import { canDamageTank } from './team.js';
 import { lineIntersectsSegmentProps } from './los.js';
 import { damageTank } from './damage.js';
 import { applyRailKnockback } from './bullets.js';
-import { spawnPenetrationSparks } from './particles.js';
+import { spawnPenetrationSparks, spawnMuzzleFlash } from './particles.js';
 import { playWorldSound, getShotSoundId, getWorldVolumeScale } from './sounds.js';
 import { updateIsida } from './isida.js';
 import { stopTankStreamLoops } from './streams.js';
@@ -94,26 +94,7 @@ export function updateTankWeapons(t, dt) {
 
     if (t.isCharging) {
         t.chargeTime = Math.min(t.chargeDuration || 0.45, (t.chargeTime || 0) + dt);
-        if (Math.random() < 0.7) {
-            // ДОБАВЛЯЕМ РАСЧЕТ ЦЕНТРА БАШНИ
-            const offX = t.hull.turretOffsetX || 0;
-            const tx = t.x + Math.cos(t.angle) * offX;
-            const ty = t.y + Math.sin(t.angle) * offX;
-
-            const barrelLen = g.barrel.len || 0;
-            const muzzleDist = t.hull.turretR * 1.1 + barrelLen;
-            const mx = tx + Math.cos(t.turretAngle) * muzzleDist;
-            const my = ty + Math.sin(t.turretAngle) * muzzleDist;
-            G.particles.push({
-                x: mx + (Math.random() - 0.5) * 1,
-                y: my + (Math.random() - 0.5) * 1,
-                vx: -Math.cos(t.turretAngle) * 1,
-                vy: -Math.sin(t.turretAngle) * 1,
-                life: 0.2,
-                maxLife: 0.5,
-                color: g.color,
-                size: clamp((5 * Math.random()), 0.1, 5)
-            });
+        
         }
 
         if (t.chargeTime >= (t.chargeDuration || 0.45)) {
@@ -124,14 +105,12 @@ export function updateTankWeapons(t, dt) {
             fireRailgunBeam(t);
         }
     }
-}
 
 export function fire(t) {
     if (!t || !t.alive || t.dead || t.spawnTimer > 0) return;
     const g = t.gun;
     const ammoGun = isAmmoGun(g);
     if (ammoGun) {
-        // Запоминаем нажатие огня: updateTankWeapons израсходует/восстановит запас.
         t._ammoTrigger = true;
         if (!canAmmoFire(t)) return;
     }
@@ -144,7 +123,6 @@ export function fire(t) {
     if (usesClip && (t.clipReloadTimer || 0) > 0) return;
     if (t.cooldown > 0 || t.isCharging) return;
 
-    // Обычные орудия с ammoMax тратят запас только за фактический выстрел.
     if (ammoGun && !consumeAmmoShot(t)) return;
 
     if (usesClip) {
@@ -172,10 +150,8 @@ export function fire(t) {
         if (typeof playWorldSound === 'function') {
             playWorldSound('railgun_shot', t.x, t.y, 1500);
         }
-
         return;
     }
-
 
     if (g.recoil > 0) {
         const force = g.recoil * 10.0;
@@ -187,84 +163,99 @@ export function fire(t) {
         playWorldSound(shotId, t.x, t.y, 1500);
     }
 
-
     if (g.isHitscan) {
         fireRailgunBeam(t);
         return;
     }
 
-    const pellets = g.pellets || 1;
-    
-    // ДОБАВЛЯЕМ РАСЧЕТ ЦЕНТРА БАШНИ
     const offX = t.hull.turretOffsetX || 0;
     const tx = t.x + Math.cos(t.angle) * offX;
     const ty = t.y + Math.sin(t.angle) * offX;
 
-    // РАСЧЕТ КОНЕЧНОЙ ТОЧКИ СТВОЛА (MUZZLE POSITION)
-    // Используем корректное положение ствола относительно башни
-    const barrelLen = g.barrel.len || 0;
-    const muzzleDist = t.hull.turretR * 0.4 + barrelLen;
-    const mx = tx + Math.cos(t.turretAngle) * muzzleDist;
-    const my = ty + Math.sin(t.turretAngle) * muzzleDist;
+    const dirX = Math.cos(t.turretAngle);
+    const dirY = Math.sin(t.turretAngle);
+    const perpX = -dirY;
+    const perpY = dirX;
 
-    // Если дуло утонуло в препятствии (танк вплотную к стене), отодвигаем точку
-    // вылета назад к башне, чтобы снаряд не рождался внутри стены.
-    let spawnX = mx;
-    let spawnY = my;
-    if (G.map && Array.isArray(G.map.props)) {
-        const spawnRadius = g.shellR || 4;
-        const pointBlocked = (px, py) => {
-            for (const p of G.map.props) {
-                if (!p || !p.blocksBullets || p.isBorder) continue;
-                if (propBlocksPoint(px, py, p, spawnRadius)) return true;
-            }
-            return false;
-        };
+    const muzzles = (g.muzzles && g.muzzles.length)
+        ? g.muzzles
+        : [{ x: 0, y: 0 }];
 
+    const baseDist = t.hull.turretR * 0.4 + (g.barrel.len || 0);
+
+    let activeIndices;
+    if (g.alternateMuzzles && muzzles.length > 1) {
+        const idx = (t._nextMuzzleIndex || 0) % muzzles.length;
+        t._nextMuzzleIndex = idx + 1;
+        activeIndices = [idx];
+    } else {
+        activeIndices = muzzles.map((_, i) => i);
+    }
+
+    const pellets = g.pellets || 1;
+    const baseSpeed = g.speed || 500;
+    const maxRange = g.range || 500;
+
+    const spawnRadius = g.shellR || 4;
+    const hasMapProps = G.map && Array.isArray(G.map.props);
+    const pointBlocked = (px, py) => {
+        if (!hasMapProps) return false;
+        for (const p of G.map.props) {
+            if (!p || !p.blocksBullets || p.isBorder) continue;
+            if (propBlocksPoint(px, py, p, spawnRadius)) return true;
+        }
+        return false;
+    };
+
+    for (const mi of activeIndices) {
+        const mz = muzzles[mi];
+        const muzzleDist = baseDist + (mz.x || 0);
+        const mx = tx + dirX * muzzleDist + perpX * (mz.y || 0);
+        const my = ty + dirY * muzzleDist + perpY * (mz.y || 0);
+
+        spawnMuzzleFlash(t, mx, my, g);
+
+        // Если дуло утонуло в препятствии, отодвигаем точку вылета назад к башне
+        let spawnX = mx;
+        let spawnY = my;
         if (pointBlocked(mx, my)) {
-            const dirX = Math.cos(t.turretAngle);
-            const dirY = Math.sin(t.turretAngle);
             const steps = Math.max(1, Math.ceil(muzzleDist / 4));
-            spawnX = tx;
-            spawnY = ty;
+            spawnX = tx + perpX * (mz.y || 0);
+            spawnY = ty + perpY * (mz.y || 0);
             for (let i = 1; i <= steps; i++) {
-                const px = tx + dirX * (muzzleDist * i / steps);
-                const py = ty + dirY * (muzzleDist * i / steps);
+                const px = tx + dirX * (muzzleDist * i / steps) + perpX * (mz.y || 0);
+                const py = ty + dirY * (muzzleDist * i / steps) + perpY * (mz.y || 0);
                 if (pointBlocked(px, py)) break;
                 spawnX = px;
                 spawnY = py;
             }
         }
-    }
 
-    const baseSpeed = g.speed || 500;
-    
-    // ДОБАВЬ ВОТ ЭТУ СТРОКУ:
-    const maxRange = g.range || 500; 
-    
-    for (let i = 0; i < pellets; i++) {
-        const a = t.turretAngle + (Math.random() - 0.5) * 2 * (g.spread || 0);
-        const spd = pellets > 1 ? baseSpeed * (0.9 + Math.random() * 0.2) : baseSpeed;
-        const life = Math.max(0.08, maxRange / Math.max(1, spd));
-        G.bullets.push({
-            x: spawnX,
-            y: spawnY,
-            vx: Math.cos(a) * spd,
-            vy: Math.sin(a) * spd,
-            r: g.shellR || 4,
-            damage: g.damage,
-            splash: g.splash || 0,
-            team: t.team,
-            color: g.color,
-            life,
-            maxRange,
-            _traveled: 0,
-            _graceDist: 28,
-            bounces: g.bounces || 0,
-            isFreeze: g.isFreeze,
-            isFlame: g.isFlame,
-            owner: t
-        });
+        for (let i = 0; i < pellets; i++) {
+            const a = t.turretAngle + (Math.random() - 0.5) * 2 * (g.spread || 0);
+            const spd = pellets > 1 ? baseSpeed * (0.9 + Math.random() * 0.2) : baseSpeed;
+            const life = Math.max(0.08, maxRange / Math.max(1, spd));
+            G.bullets.push({
+                x: spawnX,
+                y: spawnY,
+                vx: Math.cos(a) * spd,
+                vy: Math.sin(a) * spd,
+                r: g.shellR || 4,
+                gunId: t.gunId,
+                damage: g.damage,
+                splash: g.splash || 0,
+                team: t.team,
+                color: g.color,
+                life,
+                maxRange,
+                _traveled: 0,
+                _graceDist: 28,
+                bounces: g.bounces || 0,
+                isFreeze: g.isFreeze,
+                isFlame: g.isFlame,
+                owner: t
+            });
+        }
     }
 }
 

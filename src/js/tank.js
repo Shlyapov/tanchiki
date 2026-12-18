@@ -20,12 +20,12 @@ export function getTankPalette(t, hull) {
     return {
         // Если игрок загрузил краску, база становится белой (чтобы краска легла ярко)
         // Если нет - база серая.
-        body: (t === G.player && G.paintImage) ? '#ffffff' : baseGrey,
+        body: baseGrey,
         light: '#aaaaaa',
         track: darkGrey,
         edge: '#ff0000',
         // Башня тоже либо белая под краску, либо серая
-        turret: (t === G.player && G.paintImage) ? '#ffffff' : baseGrey,
+        turret: baseGrey,
         gunDark: '#222222', 
         gunLight: '#555555', 
         teamTag
@@ -74,7 +74,7 @@ export function drawTank(c, t) {
     const isPlayerTank = t === G.player;
     const pal = getTankPalette(t, hull);
     const r = hull.turretR;
-
+    const S = 2;
     let alpha = 1;
     if (t.spawnTimer > 0) {
         alpha = 1 - (t.spawnTimer / 1.0);
@@ -84,14 +84,16 @@ export function drawTank(c, t) {
 
     if (!tempTankCanvas) {
         tempTankCanvas = document.createElement('canvas');
-        tempTankCanvas.width = 256;
-        tempTankCanvas.height = 256;
+        tempTankCanvas.width = 256 * S;
+        tempTankCanvas.height = 256 * S;
         tempTankCtx = tempTankCanvas.getContext('2d');
+        tempTankCtx.imageSmoothingEnabled = true;
     }
     const tctx = tempTankCtx;
     
-    tctx.clearRect(0, 0, 256, 256);
+    tctx.clearRect(0, 0, tempTankCanvas.width, tempTankCanvas.height); // <-- БЫЛО 256, 256
     tctx.save();
+    tctx.scale(S, S);
     tctx.translate(128, 128);
 
     // 1. Рисуем корпус и башню на временный холст
@@ -100,13 +102,23 @@ export function drawTank(c, t) {
     const offX = hull.turretOffsetX || 0;
     const isidaVisual = t._isidaVisual || null;
     const showIdleOrb = Boolean(t.gunId === 'isida' && t.alive && !t.dead && (t._isidaVisual || t._isidaIdleOrb));
-    
+
+    const chargeProgress = (t.isCharging && t.chargeDuration > 0)
+        ? Math.min(1, Math.max(0, (t.chargeTime || 0) / t.chargeDuration))
+        : 0;
+
     tctx.save(); 
     tctx.rotate(t.angle); 
     tctx.translate(offX, 0); 
     tctx.rotate(t.turretAngle - t.angle);
-    drawTurretAndGun(tctx, t.gunId, t.gun, pal, r, Boolean(t.isCharging), showIdleOrb, isPlayerTank ? G.paintImage : null, isidaVisual);
-    tctx.restore(); 
+    drawTurretAndGun(
+        tctx, t.gunId, t.gun, pal, r,
+        Boolean(t.isCharging), showIdleOrb,
+        isPlayerTank ? G.paintImage : null,
+        isidaVisual,
+        chargeProgress
+    );
+    tctx.restore();
 
     // ЭФФЕКТЫ
     if (t.alive && !t.dead) {
@@ -133,7 +145,7 @@ export function drawTank(c, t) {
     c.save();
     c.globalAlpha = alpha;
     c.translate(t.x, t.y);
-    c.drawImage(tempTankCanvas, -128, -128);
+    c.drawImage(tempTankCanvas, -128, -128, 256, 256);
     
     // 4. Рисуем UI (ХП, ники) ПОВЕРХ эффектов на основном холсте.
     // Компенсируем поворот вида, чтобы подписи не наклонялись вместе с миром.

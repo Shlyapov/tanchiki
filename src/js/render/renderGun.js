@@ -1,7 +1,7 @@
 import { TAU } from '../utils.js';
-import { getTintedImage, SVGs } from './assets.js';
+import { getTintedImage, SVGs, getTintedSprite } from './assets.js';
 
-export function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb = false, paintImg = null, isidaVisual = null) {
+export function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, showIdleOrb = false, paintImg = null, isidaVisual = null, chargeProgress = 0) {
     const tinted = getTintedImage(`gun_${gunId}`, pal.turret, paintImg);
     
     if (tinted) {
@@ -38,6 +38,48 @@ export function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, show
             c.shadowBlur = 15;
             c.shadowColor = orbColor;
             c.drawImage(orbImg, orbX - orbSize / 2, -orbSize / 2, orbSize, orbSize);
+            c.restore();
+        }
+    }
+    if (isCharging && chargeProgress > 0) {
+        // Конец ствола в локальных координатах (правый край viewBox)
+        const dims = SVGs[`gun_${gunId}_dims`];
+        let orbX = r * 0.2 + (gun.barrel.len || 20) * 0.85;
+        if (dims) {
+            const scaleX = gun.w / dims.w;
+            orbX = gun.w + dims.x * scaleX;
+        }
+
+        const orbColor = gun.color || '#ffffff';
+        const orbImg = getTintedSprite('particle_rail_charge', orbColor, 2);
+
+        if (orbImg) {
+            let factor;
+            let alpha;
+            if (chargeProgress <= 0.3) {
+                factor = 1 + chargeProgress * 3;
+                alpha = 0 + chargeProgress * 3;
+            } else if (chargeProgress <= 0.6) {
+                alpha = 1.0;
+                factor = 2.0;
+            } else {
+                alpha = 2 - chargeProgress * 1.5;
+                factor = 2 - (chargeProgress - 0.5) * 2;
+            }
+            alpha = Math.max(0, Math.min(1, alpha));
+
+            const baseSize = 18;
+            const orbSize = baseSize * factor;
+
+            const time = performance.now() / 1000;
+            const spin = time * 0.5 * 4;
+
+            c.save();
+            c.globalCompositeOperation = 'lighter';
+            c.globalAlpha = alpha;
+            c.translate(orbX, 0);
+            c.rotate(spin);
+            c.drawImage(orbImg, -orbSize / 2, -orbSize / 2, orbSize, orbSize);
             c.restore();
         }
     }

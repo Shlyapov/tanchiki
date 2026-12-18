@@ -33,6 +33,24 @@ export function spawnFadeCircle(x, y, color, radius = 6, life = 0.16) {
     });
 }
 
+export function spawnGlow(x, y, color, startR = 5, endR = 18, life = 0.12, opts = {}) {
+    G.particles.push({
+        kind: 'glow',
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        startR,
+        endR,
+        size: startR,
+        life,
+        maxLife: life,
+        color,
+        alphaScale: opts.alphaScale ?? 0.65,
+        blend: opts.blend || 'lighter'
+    });
+}
+
 export function spawnPenetrationSparks(x, y, color, dirX, dirY, count = 10) {
     const baseAngle = Math.atan2(dirY, dirX);
     for (let i = 0; i < count; i++) {
@@ -79,6 +97,7 @@ export function spawnTurretHitParticles(b, target, hitX, hitY, opts = {}) {
             const a = Math.random() * TAU;
             const sp = Math.random() * 80 * scale;
             G.particles.push({
+                kind: 'dot',
                 x: hitX,
                 y: hitY,
                 vx: Math.cos(a) * sp,
@@ -101,14 +120,16 @@ export function spawnTurretHitParticles(b, target, hitX, hitY, opts = {}) {
             spawnFadeCircle(hitX, hitY, color, Math.max(4.5, (b.r || 5.5) * 1.1) * scale, 0.15);
             break;
         case 'ricochet':
-            explode(hitX, hitY, color, Math.max(4, Math.round(7 * scale)), 110 * scale);
+            //explode(hitX, hitY, color, Math.max(4, Math.round(7 * scale)), 110 * scale, false);
+            spawnFadeCircle(hitX, hitY, color, 10 * scale, 0.25);
+            spawnSolidCircle(hitX, hitY, color, 20 * scale, 5 * scale, 0.4);
             break;
         case 'thunder':
             spawnSolidCircle(hitX, hitY, color, 50 * scale, 60 * scale, 0.3);
-            explode(hitX, hitY, color, Math.max(5, Math.round(7 * scale)), 110 * scale);
+            explode(hitX, hitY, color, Math.max(5, Math.round(7 * scale)), 110 * scale, true);
             break;
         case 'hammer':
-            explode(hitX, hitY, color, 3, 60 * scale);
+            //explode(hitX, hitY, color, 3, 60 * scale, false);
             break;
         case 'railgun': {
             const spd = Math.hypot(b.vx || 0, b.vy || 0) || 1;
@@ -116,16 +137,61 @@ export function spawnTurretHitParticles(b, target, hitX, hitY, opts = {}) {
             break;
         }
         default:
-            explode(hitX, hitY, color, Math.max(5, Math.round(8 * scale)), 120 * scale);
+            explode(hitX, hitY, color, Math.max(5, Math.round(8 * scale)), 120 * scale, false);
             break;
     }
 }
 
-export function explode(x, y, color, n, power) {
+export function spawnMuzzleFlash(t, mx, my, g) {
+    // У потоковых (огонь/фриз) и так летят частицы — вспышку не спавним
+    if (g.isFlame || g.isFreeze) return;
+
+    const color = g.color || '#ffffff';
+    const baseSize = 8 + (g.shellR || 4) * 1.8;
+
+    // Основная вспышка — мягкое свечение в точке вылета
+    G.particles.push({
+        kind: 'glow',
+        x: mx,
+        y: my,
+        vx: Math.cos(t.turretAngle) * 40,
+        vy: Math.sin(t.turretAngle) * 40,
+        life: 0.07,
+        maxLife: 0.07,
+        color,
+        size: baseSize,
+        alphaScale: 0.9,
+        blend: 'lighter'
+    });
+
+    // Пара коротких искр вперёд
+    for (let i = 0; i < 3; i++) {
+        const a = t.turretAngle + (Math.random() - 0.5) * 0.8;
+        const sp = 180 + Math.random() * 140;
+        G.particles.push({
+            kind: 'spark',
+            x: mx,
+            y: my,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            life: 0.10 + Math.random() * 0.06,
+            maxLife: 0.16,
+            color,
+            size: 2.5 + Math.random() * 1.5,
+            alphaScale: 0.9,
+            blend: 'lighter'
+        });
+    }
+}
+
+export function explode(x, y, color, n, power, thunder) {
+    const smokeColor = thunder ? color : '#000000';
+    const size = thunder ? 20 + Math.random() * 4 : 3000;
     for (let i = 0; i < n; i++) {
         const a = Math.random() * TAU;
         const sp = Math.random() * power;
         G.particles.push({
+            kind: 'spark',
             x,
             y,
             vx: Math.cos(a) * sp,
@@ -145,7 +211,7 @@ export function updateParticles(dt) {
         p.y += p.vy * dt;
         p.life -= dt;
 
-        if (p.kind === 'solidCircle' && p.maxLife > 0) {
+        if ((p.kind === 'solidCircle' || p.kind === 'glow') && p.maxLife > 0) {
             const progress = 1 - clamp(p.life / p.maxLife, 0, 1);
             const r0 = p.startR ?? 4;
             const r1 = p.endR ?? 18;

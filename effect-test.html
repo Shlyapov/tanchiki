@@ -1,0 +1,128 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><style>body{margin:0;background:#1b1f1c}canvas{display:block}</style></head>
+<body>
+<canvas id="game" width="1000" height="700"></canvas>
+<div id="status" style="position:fixed;left:8px;top:8px;color:#fff;font:12px monospace">running</div>
+<script>
+window.onerror = (msg, src, line, col) => {
+  const el = document.getElementById('status');
+  if (el) el.textContent = 'ERR: ' + msg + ' @ ' + src + ':' + line + ':' + col;
+};
+window.addEventListener('unhandledrejection', (e) => {
+  const el = document.getElementById('status');
+  if (el) el.textContent = 'REJ: ' + (e.reason && e.reason.stack || e.reason);
+});
+</script>
+<script type="module">
+import { G } from '/src/js/state.js';
+import { loadEffectAssets, drawBullets, drawBeams, drawParticles } from '/src/js/render/effects.js';
+import { getTintedSprite } from '/src/js/render/assets.js';
+
+const c = document.getElementById('game');
+const ctx = c.getContext('2d');
+ctx.fillStyle = '#1b1f1c';
+ctx.fillRect(0, 0, c.width, c.height);
+
+try {
+    await loadEffectAssets();
+    ctx.fillStyle = '#fff';
+    ctx.font = '13px monospace';
+
+    const bulbs = [
+        ['smokey', '#cfa847', 18, 9],
+        ['twins', '#2ce2fa', 22, 22],
+        ['ricochet', '#ffae00', 22, 14],
+        ['thunder', '#d59137', 24, 12],
+        ['firebird', '#ff7a1a', 26, 18],
+        ['freeze', '#7fd4ff', 26, 18],
+        ['hammer', '#d6aa3c', 7, 7]
+    ];
+    let x = 70;
+    for (const [id, color, w, h] of bulbs) {
+        const s = getTintedSprite('bullet_' + id, color, 2);
+        ctx.drawImage(s, x - w * 2, 70 - h * 2, w * 4, h * 4);
+        ctx.fillText(id, x - 24, 120);
+        ctx.save();
+        ctx.translate(x, 160);
+        ctx.rotate(Math.atan2(0.3, 1));
+        ctx.drawImage(s, -w, -h, w * 2, h * 2);
+        ctx.restore();
+        x += 135;
+    }
+
+    // particles native sizes + large
+    const parts = [
+        ['particle_smoke', '#cfa847', 60, 250],
+        ['particle_glow', '#ff7a1a', 60, 250],
+        ['particle_spark', '#88fd9b', 60, 250],
+        ['particle_dot', '#2ce2fa', 60, 250],
+        ['particle_plus', '#09ff00', 60, 250]
+    ];
+    x = 70;
+    for (const [key, color, size, y] of parts) {
+        const s = getTintedSprite(key, color, 2);
+        ctx.drawImage(s, x - size / 2, y - size / 2, size, size);
+        ctx.fillText(key.replace('particle_', ''), x - 20, y + 55);
+        x += 135;
+    }
+
+    // beam sprites horizontal, vertical, rotated
+    const beamColors = ['#88fd9b', '#0fff1b', '#ff1111'];
+    let by = 370;
+    for (const col of beamColors) {
+        const s = getTintedSprite('effect_beam', col, 2);
+        ctx.drawImage(s, 40, by, 500, 16);
+        by += 34;
+    }
+
+    // real effect draw path on sample state
+    G.bullets = [
+        { x: 700, y: 370, vx: 150, vy: 0, r: 10, gunId: 'twins', color: '#2ce2fa', life: 0.4 },
+        { x: 760, y: 410, vx: 150, vy: 20, r: 4, gunId: 'smokey', color: '#cfa847', life: 0.4 },
+        { x: 680, y: 480, vx: 120, vy: 30, r: 6, gunId: 'firebird', color: '#ff7a1a', isFlame: true, life: 0.3 },
+        { x: 760, y: 520, vx: 130, vy: -20, r: 6, gunId: 'freeze', color: '#7fd4ff', isFreeze: true, life: 0.4 }
+    ];
+    G.beams = [
+        { x1: 620, y1: 600, x2: 930, y2: 600, life: 0.12, color: '#88fd9b' },
+        { x1: 650, y1: 640, x2: 900, y2: 590, life: 0.01, maxLife: 0.04, color: '#0fff1b', isIsida: true, kind: 'heal' }
+    ];
+    G.particles = [
+        { kind: 'solidCircle', x: 650, y: 230, size: 20, life: 0.2, maxLife: 0.3, color: '#d59137', alphaScale: 0.72 },
+        { kind: 'fadeCircle', x: 700, y: 230, size: 9, life: 0.1, maxLife: 0.15, color: '#2ce2fa' },
+        { kind: 'spark', x: 750, y: 230, vx: 100, vy: 40, size: 4, life: 0.3, maxLife: 0.6, color: '#88fd9b' },
+        { kind: 'plus', x: 800, y: 230, size: 8, life: 0.4, maxLife: 0.7, color: '#09ff00' },
+        { kind: 'glow', x: 850, y: 230, size: 28, life: 0.04, maxLife: 0.055, color: '#ff7a1a', alphaScale: 0.32, blend: 'lighter' },
+        { kind: 'dot', x: 900, y: 230, vx: -20, vy: 0, size: 4, life: 0.2, maxLife: 0.5, color: '#88fd9b' }
+    ];
+    drawBullets(ctx);
+    drawBeams(ctx);
+    drawParticles(ctx);
+
+    ctx.fillStyle = '#9fef9f';
+    ctx.font = '16px monospace';
+    ctx.fillText('effect assets loaded & drawn', 30, 680);
+    document.title = 'EFFECT_TEST_OK';
+    document.getElementById('status').textContent = 'OK';
+
+    // Headless Chrome может прислать resize уже после первого кадра и очистить
+    // канвас (viewport.js в игре сам перерисовывает каждый кадр). Для теста
+    // перерисовываем сцену по resize.
+    window.__drawScene = () => {
+        ctx.fillStyle = '#1b1f1c';
+        ctx.fillRect(0, 0, c.width, c.height);
+        drawBullets(ctx);
+        drawBeams(ctx);
+        drawParticles(ctx);
+    };
+    window.addEventListener('resize', () => window.__drawScene());
+} catch (err) {
+    ctx.fillStyle = '#ff6666';
+    ctx.font = '16px monospace';
+    ctx.fillText('ERROR: ' + (err && err.stack || err), 20, 30);
+    document.title = 'EFFECT_TEST_ERROR';
+    document.getElementById('status').textContent = 'ERR: ' + (err && err.stack || err);
+}
+</script>
+</body>
+</html>
