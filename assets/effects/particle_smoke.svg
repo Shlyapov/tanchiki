@@ -1,13 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-32 -32 64 64" width="64" height="64">
-  <defs>
-    <radialGradient id="smokePuff" cx="50%" cy="50%" r="50%">
-      <stop offset="0" stop-color="currentColor" stop-opacity="0.85"/>
-      <stop offset="0.45" stop-color="currentColor" stop-opacity="0.45"/>
-      <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <circle r="31" fill="url(#smokePuff)"/>
-  <circle cx="-10" cy="-8" r="12" fill="currentColor" opacity="0.18"/>
-  <circle cx="11" cy="7" r="14" fill="currentColor" opacity="0.14"/>
-  <circle cx="7" cy="-12" r="8" fill="currentColor" opacity="0.12"/>
+<svg width="90" height="86" viewBox="0 0 90 86" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M45 74C62.1208 74 76 60.1208 76 43C76 25.8792 62.1208 12 45 12C27.8792 12 14 25.8792 14 43C14 60.1208 27.8792 74 45 74Z" fill="url(#paint0_radial_42_152)"/>
+<path d="M45 85C69.3005 85 89 66.196 89 43C89 19.804 69.3005 1 45 1C20.6995 1 1 19.804 1 43C1 66.196 20.6995 85 45 85Z" fill="url(#paint1_radial_42_152)"/>
+<path opacity="0.18" d="M35 47C41.6274 47 47 41.6274 47 35C47 28.3726 41.6274 23 35 23C28.3726 23 23 28.3726 23 35C23 41.6274 28.3726 47 35 47Z" fill="currentColor"/>
+<path opacity="0.14" d="M56 64C63.732 64 70 57.732 70 50C70 42.268 63.732 36 56 36C48.268 36 42 42.268 42 50C42 57.732 48.268 64 56 64Z" fill="currentColor"/>
+<path opacity="0.14" d="M42 68C53.0457 68 62 59.0457 62 48C62 36.9543 53.0457 28 42 28C30.9543 28 22 36.9543 22 48C22 59.0457 30.9543 68 42 68Z" fill="currentColor"/>
+<path opacity="0.12" d="M52 39C56.4183 39 60 35.4183 60 31C60 26.5817 56.4183 23 52 23C47.5817 23 44 26.5817 44 31C44 35.4183 47.5817 39 52 39Z" fill="currentColor"/>
+<defs>
+<radialGradient id="paint0_radial_42_152" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(45 43) scale(31)">
+<stop stop-color="currentColor" stop-opacity="0.85"/>
+<stop offset="0.45" stop-color="currentColor" stop-opacity="0.45"/>
+<stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="paint1_radial_42_152" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(45 43) scale(44 42)">
+<stop stop-color="currentColor" stop-opacity="0.85"/>
+<stop offset="0.45" stop-color="currentColor" stop-opacity="0.45"/>
+<stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+</radialGradient>
+</defs>
 </svg>

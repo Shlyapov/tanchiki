@@ -1,14 +1,14 @@
-<svg viewBox="-27 -14 75 28" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g transform="translate(-27, -14)">
-<rect x="38.5" y="9.5" width="6" height="9" fill="currentColor" stroke="#202020"/>
-<path d="M18.7755 4H30.449L38.4082 8.54545L40 14L38.4082 19.4545L30.449 24H18.7755L14.5306 19L14 14L14.5306 9L18.7755 4Z" fill="currentColor" stroke="#202020"/>
-<path d="M75 12H45V16H75V12Z" fill="#303030"/>
-<path d="M66 12H45V14H66V12Z" fill="#A0A0A0"/>
-<path d="M62 12H60V16H62V12Z" fill="#181818"/>
-<path d="M67 12H65V16H67V12Z" fill="#181818"/>
-<path d="M38 9L39.5 14L38 19L33 18V14V10L38 9Z" fill="#303030"/>
-<path d="M26 14L30.5 4.5L33 6V14V22L30.5 23.5L26 14Z" fill="white" fill-opacity="0.2"/>
-<path d="M15 9.5H17L19 14L17 18.5H15L14.5 14L15 9.5Z" fill="#303030"/>
-<path d="M35 13H37V15H35V13Z" fill="#1EFA43" stroke="#202020"/>
+<svg width="62" height="22" viewBox="-15 -11 62 22" xmlns="http://www.w3.org/2000/svg">
+<g transform="translate(-15 -11)">
+<path d="M25.5 6.5H30.5V15.5H25.5V6.5Z" fill="currentColor" stroke="#2A2A2A"/>
+<path d="M30.5 9.5H61.5V12.5H30.5V9.5Z" fill="currentColor" stroke="#2A2A2A"/>
+<path d="M5.77551 1H17.449L25.5 6.5L27 11L25.5 15.5L17.449 21H5.77551L1.53061 16L1 11L1.53061 6L5.77551 1Z" fill="currentColor" stroke="#2A2A2A"/>
+<path d="M25.0848 6.82422L26.4688 11.0039L25.0809 15.1719H20.0127V11V6.82422H25.0848Z" fill="#303030"/>
+<path d="M13 11L15.25 3L17.3019 1.5L20 3.35156V11V18.6484L17.3019 20.5L15.25 19L13 11Z" fill="white" fill-opacity="0.2"/>
+<path d="M2 6.5H4L6 11L4 15.5H2L1.5 11L2 6.5Z" fill="#2A2A2A"/>
+<path d="M53 10H54V12H53V10Z" fill="#2A2A2A"/>
+<path d="M55 10H56V12H55V10Z" fill="#2A2A2A"/>
+<path d="M51 10H52V12H51V10Z" fill="#2A2A2A"/>
+<path d="M25.9688 9.5L26.4688 11L25.9688 12.5H23.4688V9.5H25.9688Z" fill="gunColor" stroke="#2A2A2A"/>
 </g>
 </svg>
