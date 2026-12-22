@@ -6,7 +6,6 @@ export function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, show
     
     if (tinted) {
         const dims = SVGs[`gun_${gunId}_dims`];
-        //console.log(`DIMS для ${gunId}:`, dims); // <--- ДОБАВЬ ЭТО
         
         if (dims) {
             // Масштабируем под размеры из config.js (gun.w, gun.h)
@@ -33,7 +32,7 @@ export function drawTurretAndGun(c, gunId, gun, pal, r, isCharging = false, show
         const orbImg = getTintedImage('gun_isida_orb', orbColor, null);
         
         if (orbImg) {
-            const orbSize = 24;
+            const orbSize = 14;
             c.save();
             c.shadowBlur = 15;
             c.shadowColor = orbColor;

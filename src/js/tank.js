@@ -74,7 +74,7 @@ export function drawTank(c, t) {
     const isPlayerTank = t === G.player;
     const pal = getTankPalette(t, hull);
     const r = hull.turretR;
-    const S = 2;
+    const S = 4;
     let alpha = 1;
     if (t.spawnTimer > 0) {
         alpha = 1 - (t.spawnTimer / 1.0);

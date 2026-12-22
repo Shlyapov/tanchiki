@@ -1,3 +1,5 @@
+import { GUNS } from '../config.js';
+
 export const Images = {};
 export const SVGs = {};
 const TintedCache = {};
@@ -23,6 +25,14 @@ function isSemiTransparentElement(el) {
     if (/opacity\s*:\s*0?\.\d+/i.test(style)) return true;
 
     return false;
+}
+
+function getGunColorByKey(key) {
+    // key вида "gun_smokey", "gun_railgun", "gun_isida_orb" и т.п.
+    if (!key || !key.startsWith('gun_')) return '#ffffff';
+    const gunId = key.slice(4);
+    const gunCfg = GUNS[gunId];
+    return (gunCfg && gunCfg.color) ? gunCfg.color : '#ffffff';
 }
 
 export function getTintedImage(key, color, paintImg = null) {
@@ -57,10 +67,13 @@ export function getTintedImage(key, color, paintImg = null) {
     const octx = oc.getContext('2d');
     octx.imageSmoothingEnabled = true;
 
-    const finalColor = color || '#888888';
+    const finalColor = color || '#ffffff';
+    const gunColor = getGunColorByKey(key);
 
-    // 1. Базовый слой: currentColor -> цвет корпуса/башни
-    const coloredSvg = svgText.replace(/currentColor/gi, finalColor);
+    // 1. Базовый слой: currentColor -> цвет корпуса/башни, gunColor -> цвет пушки
+    const coloredSvg = svgText
+        .replace(/currentColor/gi, finalColor)
+        .replace(/gunColor/gi, gunColor);
     const coloredImg = new Image();
 
     coloredImg.onload = () => {
@@ -73,9 +86,13 @@ export function getTintedImage(key, color, paintImg = null) {
             return;
         }
 
-        // 2. Ключевой слой: currentColor -> маркер, по которому строим маску
+        // 2. Ключевой слой: currentColor -> маркер, по которому строим маску.
+        // gunColor в маске превращаем в чёрный, чтобы краска НЕ заливала
+        // акценты пушки (цвет из конфига).
         const KEY_COLOR = '#ff00ff';
-        const keySvg = svgText.replace(/currentColor/gi, KEY_COLOR);
+        const keySvg = svgText
+            .replace(/currentColor/gi, KEY_COLOR)
+            .replace(/gunColor/gi, '#000000');
         const keyImg = new Image();
 
         keyImg.onload = () => {
@@ -133,7 +150,9 @@ export function getTintedImage(key, color, paintImg = null) {
                 const fill = el.getAttribute('fill');
                 const stroke = el.getAttribute('stroke');
                 if (fill && fill.includes('currentColor')) el.setAttribute('fill', finalColor);
+                if (fill && fill.includes('gunColor')) el.setAttribute('fill', gunColor);
                 if (stroke && stroke.includes('currentColor')) el.setAttribute('stroke', finalColor);
+                if (stroke && stroke.includes('gunColor')) el.setAttribute('stroke', gunColor);
 
                 if (!isSemiTransparentElement(el)) {
                     el.style.display = 'none';
@@ -225,9 +244,6 @@ export async function loadAllAssets() {
     for (const h of hulls) {
         promises.push(loadImage(`hull_${h}`, `assets/hulls/${h}.svg`));
     }
-
-    // Если у тебя есть дополнительные спрайты эффектов — добавляй сюда
-    // promises.push(loadImage('my_sprite', 'assets/sprites/my_sprite.svg'));
 
     await Promise.all(promises);
     console.log('Все ассеты успешно загружены!');

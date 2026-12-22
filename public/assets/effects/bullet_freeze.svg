@@ -1,12 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -12 36 24" width="36" height="24">
-  <defs>
-    <radialGradient id="iceGlow" cx="50%" cy="50%" r="55%">
-      <stop offset="0" stop-color="#f4fcff" stop-opacity="0.95"/>
-      <stop offset="0.4" stop-color="currentColor" stop-opacity="0.8"/>
-      <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <ellipse cx="0" cy="0" rx="17" ry="11" fill="url(#iceGlow)"/>
-  <path d="M14 0 L4 -3 L-2 -9 L1 -2 L-14 -5 L-4 0 L-14 5 L1 2 L-2 9 L4 3 Z" fill="currentColor" stroke="#f0fbff" stroke-width="1" stroke-linejoin="round" opacity="0.9"/>
-  <circle cx="4" cy="0" r="2.3" fill="#ffffff" opacity="0.9"/>
+<svg width="36" height="24" viewBox="0 0 36 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M18 20C24.6274 20 30 16.4183 30 12C30 7.58172 24.6274 4 18 4C11.3726 4 6 7.58172 6 12C6 16.4183 11.3726 20 18 20Z" fill="url(#paint0_radial_42_107)"/>
+<path opacity="0.9" d="M18.3 15.6C19.5703 15.6 20.6 14.5703 20.6 13.3C20.6 12.0297 19.5703 11 18.3 11C17.0297 11 16 12.0297 16 13.3C16 14.5703 17.0297 15.6 18.3 15.6Z" fill="white"/>
+<path opacity="0.9" d="M22.5 11C23.3284 11 24 10.3284 24 9.5C24 8.67157 23.3284 8 22.5 8C21.6716 8 21 8.67157 21 9.5C21 10.3284 21.6716 11 22.5 11Z" fill="white"/>
+<path opacity="0.9" d="M12.5 14C14.433 14 16 12.433 16 10.5C16 8.567 14.433 7 12.5 7C10.567 7 9 8.567 9 10.5C9 12.433 10.567 14 12.5 14Z" fill="white"/>
+<defs>
+<radialGradient id="paint0_radial_42_107" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(18 12) scale(13.2 8.8)">
+<stop stop-color="#F4FCFF" stop-opacity="0.95"/>
+<stop offset="0.4" stop-color="currentColor" stop-opacity="0.8"/>
+<stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+</radialGradient>
+</defs>
 </svg>

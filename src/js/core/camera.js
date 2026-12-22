@@ -47,6 +47,14 @@ export function isInCameraView(x, y, pad = 120) {
     return lx >= -halfW && lx <= halfW && ly >= -halfH && ly <= halfH;
 }
 
+export function getCameraShakeScale(x, y, maxDist = 800, minScale = 0) {
+    const c = cameraCenter();
+    const d = Math.hypot(x - c.x, y - c.y);
+    if (d >= maxDist) return 0;
+    const t = 1 - d / maxDist;
+    return Math.max(minScale, t * t);
+}
+
 // Экранные координаты → мировые (с учётом поворота вида).
 export function screenToWorld(sx, sy) {
     const z = G.cam.zoom || 1;

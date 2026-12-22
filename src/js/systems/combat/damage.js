@@ -5,6 +5,8 @@ import { isSameTeam, canSplashDamageTank } from './team.js';
 import { stopTankStreamLoops } from './streams.js';
 import { playWorldSound } from './sounds.js';
 import { explode, spawnHealPlus, spawnSolidCircle } from './particles.js';
+import { getCameraShakeScale } from '../../core/camera.js';
+
 
 // Есть ли на танке активный эффект горения/заморозки.
 export function hasStatusEffects(t) {
@@ -76,7 +78,10 @@ export function damageTank(t, amount, attacker = null, allowSelf = false) {
         spawnSolidCircle(t.x, t.y, '#000000', 20, 75, 1.5);
         explode(t.x, t.y, '#ff9a3c', 16, 320, false);
         //explode(t.x, t.y, '#ffe08a', 32, 180, false);
-        G.shake = 16;
+        const shakeScale = getCameraShakeScale(t.x, t.y, 650);
+        if (shakeScale > 0.01) {
+            G.shake = Math.min(24, Math.max(G.shake, 16 * shakeScale));
+        }
 
         // ЛИЧНАЯ СТАТИСТИКА (Всегда считаем)
         if (t === G.player) {

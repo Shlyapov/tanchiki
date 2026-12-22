@@ -12,9 +12,13 @@ export function applyTankDriveAndGrip(t, moveInput, turnInput, dt) {
     const rightY = fwdX;
 
     const inWaterNow = inWater(t);
-    const speedMult = (t.slowTimer > 0 ? 0.4 : 1) * (inWaterNow ? 0.5 : 1);
+    const freeze = clamp(t.freezeProgress || 0, 0, 1);
+    const freezeSpeedMult = 1 - freeze * 0.7;
+    const freezeTurnMult = 1 - freeze * 0.6;
+
+    const speedMult = freezeSpeedMult * (inWaterNow ? 0.5 : 1);
     const turnSpeedBase = ((t.hull && t.hull.turnRate) ? t.hull.turnRate : 2.0) * 0.78
-        * (inWaterNow ? 0.7 : 1) * (t.slowTimer > 0 ? 0.5 : 1);
+        * (inWaterNow ? 0.7 : 1) * freezeTurnMult;
     const maxSpeed = ((t.hull && t.hull.speed) ? t.hull.speed : 150) * speedMult;
 
     let vFwd = (t.vx || 0) * fwdX + (t.vy || 0) * fwdY;

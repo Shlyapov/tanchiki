@@ -36,9 +36,9 @@ const FALLBACK_GUN_COLORS = {
 const BULLET_VISUALS = {
     smokey: { key: 'bullet_smokey', w: 18, h: 9, refR: 4 },
     twins: { key: 'bullet_twins', w: 22, h: 22, refR: 10 },
-    ricochet: { key: 'bullet_ricochet', w: 22, h: 14, refR: 9 },
+    ricochet: { key: 'bullet_ricochet', w: 20, h: 20, refR: 9 },
     thunder: { key: 'bullet_thunder', w: 24, h: 12, refR: 8 },
-    firebird: { key: 'bullet_firebird', w: 26, h: 18, refR: 6, blend: 'lighter' },
+    firebird: { key: 'bullet_firebird', w: 36, h: 24, refR: 6, blend: 'lighter' },
     freeze: { key: 'bullet_freeze', w: 26, h: 18, refR: 6, blend: 'screen' },
     hammer: { key: 'bullet_hammer', w: 7, h: 7, refR: 2 }
 };
@@ -153,9 +153,9 @@ export function drawBullets(c) {
     }
 }
 
-const BEAM_THICKNESS_RAILGUN = 12;
-const BEAM_THICKNESS_ISIDA = 12;
-const BEAM_THICKNESS_ISIDA_ACTIVE = 14;
+const BEAM_THICKNESS_RAILGUN = 10;
+const BEAM_THICKNESS_ISIDA = 7;
+const BEAM_THICKNESS_ISIDA_ACTIVE = 7;
 
 function drawFallbackBeam(c, beam, color) {
     c.strokeStyle = color;

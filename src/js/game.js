@@ -122,8 +122,7 @@ function updatePlayer(dt) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
 
-    const turretSlowMult = (p.slowTimer > 0) ? 0.35 : 1.0; 
-    const turretTurnRate = ((p.gun && typeof p.gun.turnRate === 'number') ? p.gun.turnRate : 3.5) * turretSlowMult;
+    const turretTurnRate = (p.gun && typeof p.gun.turnRate === 'number') ? p.gun.turnRate : 3.5;
     const turretAccel = turretTurnRate * 3.6;
 
     if (G.mouseAim && G.cam.rotate) {
@@ -176,10 +175,8 @@ function updatePlayer(dt) {
         } else if (K['KeyC']) {
             stepTurretRotation(p, p.angle, turretTurnRate, dt, turretAccel, 0.01);
         } else {
-            const maxVelDelta = turretAccel * 1.4 * dt;
-            p.turretTurnVel = (typeof p.turretTurnVel === 'number') ? p.turretTurnVel : 0;
-            p.turretTurnVel += clamp(-p.turretTurnVel, -maxVelDelta, maxVelDelta);
-            p.turretAngle += p.turretTurnVel * dt;
+            // Клавиши отпущены — резкий стоп
+            p.turretTurnVel = 0;
         }
     }
 
@@ -563,7 +560,7 @@ export function update(dt) {
        if (typeof G.cam.angle !== 'number') G.cam.angle = 0;
        const camTargetAngle = G.cam.rotate ? (-Math.PI / 2 - p.turretAngle) : 0;
        const camAngleDelta = normAngle(camTargetAngle - G.cam.angle);
-       G.cam.angle += camAngleDelta/4 * (1 - Math.exp(-16 * dt));
+       G.cam.angle += camAngleDelta/2 * (1 - Math.exp(-16 * dt));
        if (Math.abs(camAngleDelta) < 1e-4) G.cam.angle = camTargetAngle;
 
        // В обычном режиме камера следует за курсором, в режиме камеры по

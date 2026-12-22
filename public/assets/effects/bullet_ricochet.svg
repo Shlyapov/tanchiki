@@ -1,12 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -10 32 20" width="32" height="20">
-  <defs>
-    <radialGradient id="ricochetGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0" stop-color="#fff8d6" stop-opacity="1"/>
-      <stop offset="0.45" stop-color="currentColor" stop-opacity="0.9"/>
-      <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <ellipse cx="0" cy="0" rx="15" ry="9" fill="url(#ricochetGlow)"/>
-  <path d="M-13 0 L-2 -6 L14 0 L-2 6 Z" fill="currentColor" stroke="#fff0b0" stroke-width="1.2" stroke-linejoin="round"/>
-  <path d="M2 -2 L10 0 L2 2 Z" fill="#ffffff" opacity="0.8"/>
+<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M10 19C14.9706 19 19 14.9706 19 10C19 5.02944 14.9706 1 10 1C5.02944 1 1 5.02944 1 10C1 14.9706 5.02944 19 10 19Z" fill="url(#paint0_radial_42_115)"/>
+<path d="M10 19C14.9706 19 19 14.9706 19 10C19 5.02944 14.9706 1 10 1C5.02944 1 1 5.02944 1 10C1 14.9706 5.02944 19 10 19Z" fill="url(#paint0_radial_42_115)"/>
+<path d="M4.5 16C6.98528 16 9 13.9853 9 11.5C9 9.01472 6.98528 7 4.5 7C2.01472 7 0 9.01472 0 11.5C0 13.9853 2.01472 16 4.5 16Z" fill="url(#paint0_radial_42_115)"/>
+<path d="M10.5 9C12.433 9 14 7.433 14 5.5C14 3.567 12.433 2 10.5 2C8.567 2 7 3.567 7 5.5C7 7.433 8.567 9 10.5 9Z" fill="url(#paint0_radial_42_115)"/>
+<path d="M14 20C17.3137 20 20 17.3137 20 14C20 10.6863 17.3137 8 14 8C10.6863 8 8 10.6863 8 14C8 17.3137 10.6863 20 14 20Z" fill="url(#paint0_radial_42_115)"/>
+<path opacity="0.9" d="M10 14C12.2091 14 14 12.2091 14 10C14 7.79086 12.2091 6 10 6C7.79086 6 6 7.79086 6 10C6 12.2091 7.79086 14 10 14Z" fill="currentColor"/>
+<defs>
+<radialGradient id="paint0_radial_42_115" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(10 10) scale(9)">
+<stop offset=".25" stop-color="currentColor" stop-opacity="0.69"/>
+<stop offset=".56" stop-color="#FFFFFF" stop-opacity="0.36"/>
+<stop offset=".8" stop-color="currentColor" stop-opacity="0.13"/>
+<stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+</radialGradient>
+</defs>
 </svg>

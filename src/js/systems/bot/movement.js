@@ -20,6 +20,10 @@ export function updateBot(b, dt) {
     if (b.slowTimer > 0) b.slowTimer = Math.max(0, b.slowTimer - dt);
     if (b._lockTimer > 0) b._lockTimer = Math.max(0, b._lockTimer - dt);
     if (b._poiHoldTimer > 0) b._poiHoldTimer = Math.max(0, b._poiHoldTimer - dt);
+    
+    const freeze = clamp(b.freezeProgress || 0, 0, 1);
+    const freezeSpeedMult = 1 - freeze * 0.7;   // скорость хода
+    const freezeTurnMult = 1 - freeze * 0.6;    // поворот корпуса
 
     if (typeof b.vx !== 'number') b.vx = 0;
     if (typeof b.vy !== 'number') b.vy = 0;
@@ -386,7 +390,7 @@ export function updateBot(b, dt) {
     const baseMaxSpeed = (b.hull && b.hull.speed) ? b.hull.speed : 130;
     const turnRate = (b.hull && b.hull.turnRate) ? b.hull.turnRate : 1.8;
     const inWaterNow = inWater(b);
-    const speedMult = (b.slowTimer > 0 ? 0.4 : 1) * (inWaterNow ? 0.5 : 1);
+    const speedMult = freezeSpeedMult * (inWaterNow ? 0.5 : 1);
     const maxSpeed = baseMaxSpeed * speedMult;
 
     // Короткий объезд стены/препятствия по курсу (особенно важно при
@@ -538,8 +542,7 @@ export function updateBot(b, dt) {
     }
 
     const baseGunTurnRate = (b.gun && typeof b.gun.turnRate === 'number') ? b.gun.turnRate : 2.0;
-    const turretSlowMult = (b.slowTimer > 0) ? 0.35 : 1.0;
-    const maxBotTurretSpeed = baseGunTurnRate * turretSlowMult;
+    const maxBotTurretSpeed = baseGunTurnRate;
     const botTurretAccel = maxBotTurretSpeed * 3.2;
 
     if (typeof stepTurretRotation === 'function') {
@@ -578,7 +581,7 @@ export function updateBot(b, dt) {
     const accelRatio = clamp(accelMag / Math.max(1, maxSpeed * 1.6), 0, 1);
     const motionFactor = clamp(Math.max(speedRatio, accelRatio), 0, 1);
 
-    const hullTurnMult = (inWaterNow ? 0.7 : 1) * (b.slowTimer > 0 ? 0.5 : 1);
+    const hullTurnMult = (inWaterNow ? 0.7 : 1) * freezeTurnMult;
     const effectiveTurnRate = turnRate * hullTurnMult * (1 + motionFactor * 0.12);
     const hasMove = b._unjamTimer > 0 || moveMag > 0.08;
     b._wantedMove = hasMove;

@@ -55,8 +55,8 @@ export function spawnPenetrationSparks(x, y, color, dirX, dirY, count = 10) {
     const baseAngle = Math.atan2(dirY, dirX);
     for (let i = 0; i < count; i++) {
         const spreadAngle = baseAngle + (Math.random() - 0.5) * 0.65;
-        const speed = 160 + Math.random() * 240;
-        const life = 0.16 + Math.random() * 0.14;
+        const speed = 160 + Math.random() * 140;
+        const life = 0.4 + Math.random() * 0.34;
         G.particles.push({
             kind: 'spark',
             x: x + dirX * (2 + Math.random() * 6),
